@@ -44,6 +44,41 @@ export function buildCreatePool(config: YetiSwapConfig, params: CreatePoolParams
   return tx;
 }
 
+export interface CreatePoolAndBurnParams extends CreatePoolParams {
+  /** The coin's PoolCreationCap, from buildMintPoolCreationCap. */
+  poolCreationCap: string;
+  /** Receives the BurnedPosition, which collects the fees, and any unused coin. */
+  recipient: string;
+}
+
+/** Creates a pool and locks its liquidity in one call, so it's locked from the first trade. There's no undo. */
+export function buildCreatePoolAndBurn(config: YetiSwapConfig, params: CreatePoolAndBurnParams, tx = new Transaction()): Transaction {
+  const { coinTypeA, coinTypeB } = params;
+  if (!isCoinOrderValid(coinTypeA, coinTypeB)) throw new Error('coins are in the wrong order: use sortCoins');
+  const [burned, leftA, leftB] = tx.moveCall({
+    target: `${config.clmmPackage}::lp_burn::create_pool_and_burn`,
+    typeArguments: [coinTypeA, coinTypeB],
+    arguments: [
+      tx.object(config.pools),
+      tx.object(config.globalConfig),
+      tx.object(params.poolCreationCap),
+      tx.pure.u32(params.tickSpacing),
+      tx.pure.u128(params.sqrtPrice),
+      tx.pure.string(params.url ?? ''),
+      tx.pure.u32(tickToU32(params.tickLower)),
+      tx.pure.u32(tickToU32(params.tickUpper)),
+      tx.add(coinIn(coinTypeA, params.amountA)),
+      tx.add(coinIn(coinTypeB, params.amountB)),
+      tx.pure.u64(params.amountA),
+      tx.pure.u64(params.amountB),
+      tx.pure.bool(params.fixAmountA),
+      tx.object(CLOCK),
+    ],
+  });
+  tx.transferObjects([burned!, leftA!, leftB!], params.recipient);
+  return tx;
+}
+
 /** Lets a coin's issuer stop anyone else creating pools for it. Needs the coin's TreasuryCap. */
 export function buildMintPoolCreationCap(
   config: YetiSwapConfig,

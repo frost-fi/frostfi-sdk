@@ -6,7 +6,7 @@ import { Transaction } from '@mysten/sui/transactions';
 import { normalizeStructTag } from '@mysten/sui/utils';
 import {
   FEE_TIERS, YetiSwapApi, YetiSwapSDK, addSlippage, buildBurnPosition, buildClaimRefFee, buildCollectBurned, buildCreatePool,
-  buildMintPoolCreationCap, buildRouteSwap, buildSwap, decodeError,
+  buildCreatePoolAndBurn, buildMintPoolCreationCap, buildRouteSwap, buildSwap, decodeError,
   fullRangeTicks, getAmountsForLiquidity, getLiquidityForAmount, isCoinOrderValid, priceToSqrtPrice, sortCoins, sqrtPriceToPrice,
   sqrtPriceToTick, subSlippage, tickToSqrtPrice, tickToU32,
 } from '../src/index.js';
@@ -275,6 +275,14 @@ console.log('  -- issuer lock');
     transaction: buildCreatePool(sdk.config, { ...sorted, tickSpacing: 2, sqrtPrice: 1n << 64n, tickLower: -6600, tickUpper: 6600, amountA: 1_000_000n, amountB: 2_000_000n, fixAmountA: true }),
   }).then((r) => JSON.stringify((r.FailedTransaction ?? r.Transaction)?.status), (e) => String(e));
   check('then nobody else can create its pools, and the reason is clear', decodeError(refused)?.name === 'EPoolCreationCapRequired', decodeError(refused)?.message ?? refused.slice(0, 200));
+
+  const launched = await send(buildCreatePoolAndBurn(sdk.config, {
+    ...sorted, tickSpacing: 2, sqrtPrice: 1n << 64n, tickLower: -6600, tickUpper: 6600,
+    amountA: 1_000_000_000n, amountB: 2_000_000_000n, fixAmountA: true,
+    poolCreationCap: created(mint, '::factory::PoolCreationCap'), recipient: sender,
+  }));
+  check('the cap holder creates the pool and burns in one transaction', launched.ok, launched.status.slice(0, 160));
+  check('leaving a burned position and no plain one', !!created(launched, '::lp_burn::BurnedPosition') && !(launched.tx.effects?.changedObjects ?? []).some((o) => o.idOperation === 'Created' && matches(launched.tx.objectTypes?.[o.objectId], '::position::Position')));
 }
 
 console.log('  -- backend client');
