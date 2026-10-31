@@ -141,7 +141,7 @@ export class YetiSwapApi {
   private readonly fetcher: typeof fetch;
 
   // Wrapped because browsers reject window.fetch when it's called as a method of something else.
-  constructor(baseUrl: string, fetcher: typeof fetch = (...args) => fetch(...args)) {
+  constructor(baseUrl: string, fetcher: typeof fetch = (input, init) => fetch(input, init)) {
     this.baseUrl = baseUrl.replace(/\/$/, '');
     this.fetcher = fetcher;
   }
