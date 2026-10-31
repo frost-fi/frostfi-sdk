@@ -168,7 +168,18 @@ export class YetiSwapApi {
     return this.request<T>(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   }
 
-  config = () => this.get<YetiSwapConfig & Record<string, string>>('/config');
+  async config(): Promise<YetiSwapConfig> {
+    const raw = await this.get<Record<string, string>>('/config');
+    return {
+      clmmPackage: raw.clmm_package!,
+      integratePackage: raw.integrate_package!,
+      globalConfig: raw.global_config!,
+      pools: raw.pools!,
+      partners: raw.partners!,
+      rewarderVault: raw.rewarder_vault!,
+    };
+  }
+
   stats = () => this.get<ApiGeneralStats>('/general_stats');
 
   async dailyStats(days?: number): Promise<ApiDay[]> {

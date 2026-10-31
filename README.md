@@ -64,6 +64,10 @@ already trades elsewhere. `buildMintPoolCreationCap` lets the issuer stop anyone
 `sdk.api` is a typed client for the backend: `pools`, `candles`, `depth`, `poolHistory`, `poolSwaps`, `accountSwaps`,
 `positions`, `tokens`, `verifiedTokens`, `feeHistory`, `stats` and `dailyStats`.
 
+## React and Next.js
+
+[`@yetiswap/react`](react) adds hooks and Next.js server helpers on top of this SDK.
+
 ## Errors
 
 `decodeError(text)` turns a failed transaction's status into the contract's error name and a sentence for the user.

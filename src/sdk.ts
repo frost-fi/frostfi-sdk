@@ -34,16 +34,7 @@ export class YetiSwapSDK {
   /** Takes the deployment's addresses from the backend. */
   static async fromApi(client: ClientWithCoreApi, apiUrl: string): Promise<YetiSwapSDK> {
     const api = new YetiSwapApi(apiUrl);
-    const raw = await api.config();
-    const value = raw as unknown as Record<string, string>;
-    const config: YetiSwapConfig = {
-      clmmPackage: value.clmm_package!,
-      integratePackage: value.integrate_package!,
-      globalConfig: value.global_config!,
-      pools: value.pools!,
-      partners: value.partners!,
-      rewarderVault: value.rewarder_vault!,
-    };
+    const config = await api.config();
     return new YetiSwapSDK({ client, config, api });
   }
 

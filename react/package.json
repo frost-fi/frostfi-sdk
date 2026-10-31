@@ -1,0 +1,35 @@
+{
+  "name": "@yetiswap/react",
+  "version": "0.1.0",
+  "description": "React hooks and Next.js server helpers for YetiSwap",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./server": { "types": "./dist/server.d.ts", "import": "./dist/server.js" }
+  },
+  "files": ["dist"],
+  "sideEffects": false,
+  "scripts": { "build": "tsc -p tsconfig.build.json", "typecheck": "tsc --noEmit", "test": "vitest run" },
+  "peerDependencies": {
+    "@mysten/sui": "^2.38.0",
+    "@tanstack/react-query": "^5.60.0",
+    "@yetiswap/sdk": "workspace:*",
+    "react": "^19.0.0"
+  },
+  "dependencies": { "@tanstack/query-core": "^5.60.0" },
+  "devDependencies": {
+    "@mysten/sui": "^2.38.0",
+    "@tanstack/react-query": "^5.105.0",
+    "@testing-library/react": "^16.3.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@yetiswap/sdk": "workspace:*",
+    "jsdom": "^26.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  }
+}
