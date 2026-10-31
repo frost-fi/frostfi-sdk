@@ -42,22 +42,21 @@ await sdk.getPendingRewards({ pool, position }); // exactly what collecting woul
 `buildBurnPosition` locks a position's liquidity for good. Nothing can bring it back. Fees and rewards stay
 collectable with `buildCollectBurned`.
 
-## Launching a memecoin
+## Creating a pool
 
 ```ts
 const { coinTypeA, coinTypeB } = sortCoins(coinX, coinY); // pools take their coins in one order only
-const { tickLower, tickUpper } = fullRangeTicks(FEE_TIERS.memeLaunch.tickSpacing);
+const { tickLower, tickUpper } = fullRangeTicks(FEE_TIERS.volatile.tickSpacing);
 
 buildCreatePool(sdk.config, {
   coinTypeA, coinTypeB, tickLower, tickUpper,
-  tickSpacing: FEE_TIERS.memeLaunch.tickSpacing,
+  tickSpacing: FEE_TIERS.volatile.tickSpacing,
   sqrtPrice: priceToSqrtPrice('0.001', 9, 6),
   amountA, amountB, fixAmountA: true,
 });
 ```
 
-The pool opens at 5% and the backend steps it down to 1% over the first hour. Use `FEE_TIERS.meme` for a coin that
-already trades elsewhere. `buildMintPoolCreationCap` lets the issuer stop anyone else creating pools for the coin.
+`buildMintPoolCreationCap` lets the issuer stop anyone else creating pools for the coin.
 
 ## Backend data
 

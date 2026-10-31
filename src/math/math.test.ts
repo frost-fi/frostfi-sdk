@@ -44,10 +44,10 @@ describe('ticks', () => {
   });
 
   it('gives a full range on valid ticks', () => {
-    const { tickLower, tickUpper } = fullRangeTicks(220);
-    expect(tickLower % 220 === 0 && tickUpper % 220 === 0).toBe(true);
+    const { tickLower, tickUpper } = fullRangeTicks(200);
+    expect(tickLower % 200 === 0 && tickUpper % 200 === 0).toBe(true);
     expect(tickUpper).toBeLessThanOrEqual(MAX_TICK);
-    expect(tickUpper + 220).toBeGreaterThan(MAX_TICK);
+    expect(tickUpper + 200).toBeGreaterThan(MAX_TICK);
   });
 });
 

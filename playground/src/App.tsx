@@ -390,7 +390,7 @@ function Positions({ stack, send, refresh, onOpen }: { stack: Stack; send: Send;
 function Launch({ stack, tokens, send }: { stack: Stack; tokens: ApiToken[]; send: Send }) {
   const [coinX, setCoinX] = useState(stack.local.coins.GAMMA!);
   const [coinY, setCoinY] = useState(stack.local.coins.BETA!);
-  const [tier, setTier] = useState<'memeLaunch' | 'meme'>('memeLaunch');
+  const [tier, setTier] = useState<'volatile' | 'standard'>('volatile');
   const [price, setPrice] = useState('1');
   const [amount, setAmount] = useState('10000');
   const sorted = sortCoins(coinX, coinY);
@@ -398,11 +398,11 @@ function Launch({ stack, tokens, send }: { stack: Stack; tokens: ApiToken[]; sen
   const tokenB = tokens.find((t) => sameCoin(t.coin_type, sorted.coinTypeB));
   return (
     <div className="panel" style={{ maxWidth: 560, justifySelf: 'center', width: '100%' }}>
-      <h2>Launch a pool</h2>
+      <h2>Create a pool</h2>
       <div className="row">
         <label>Coin<select data-testid="launch-x" value={coinX} onChange={(e) => setCoinX(e.target.value)}>{Object.entries(stack.local.coins).map(([s, c]) => <option key={s} value={c}>{s}</option>)}</select></label>
         <label>Paired with<select data-testid="launch-y" value={coinY} onChange={(e) => setCoinY(e.target.value)}>{Object.entries(stack.local.coins).map(([s, c]) => <option key={s} value={c}>{s}</option>)}</select></label>
-        <label>Tier<select data-testid="launch-tier" value={tier} onChange={(e) => setTier(e.target.value as typeof tier)}><option value="memeLaunch">Launch: 5% stepping down to 1%</option><option value="meme">Meme: 1%</option></select></label>
+        <label>Tier<select data-testid="launch-tier" value={tier} onChange={(e) => setTier(e.target.value as typeof tier)}><option value="volatile">1%</option><option value="standard">0.25%</option></select></label>
       </div>
       <div className="row">
         <label>Price ({tokenB?.symbol} per {tokenA?.symbol})<input data-testid="launch-price" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
@@ -415,7 +415,7 @@ function Launch({ stack, tokens, send }: { stack: Stack; tokens: ApiToken[]; sen
         const amountA = parseAmount(amount, tokenA!.decimals ?? 0);
         const quote = getLiquidityForAmount(sqrtPrice, tickLower, tickUpper, amountA, true);
         return buildCreatePool(stack.sdk.config, { ...sorted, tickSpacing, sqrtPrice, tickLower, tickUpper, amountA, amountB: addSlippage(quote.amountB, 100), fixAmountA: true });
-      }, 'Launch')}>Launch full-range pool</button>
+      }, 'Launch')}>Create full-range pool</button>
     </div>
   );
 }

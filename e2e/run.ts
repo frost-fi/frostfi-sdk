@@ -122,16 +122,16 @@ check('getPool matches the backend', (await api.pool(env.POOL1)).sqrt_price === 
 check('sortCoins agrees with deployed pools', isCoinOrderValid(pool1.coinTypeA, pool1.coinTypeB) && !sortCoins(BETA, ALPHA).swapped);
 
 const { coinTypeA: gA, coinTypeB: gB } = sortCoins(ALPHA, GAMMA);
-const { tickLower, tickUpper } = fullRangeTicks(FEE_TIERS.memeLaunch.tickSpacing);
+const { tickLower, tickUpper } = fullRangeTicks(FEE_TIERS.volatile.tickSpacing);
 const launchPrice = priceToSqrtPrice('0.5', 8, 9);
 const launchQuote = getLiquidityForAmount(launchPrice, tickLower, tickUpper, 10_000_000_000_000n, true);
 const launch = await send(buildCreatePool(sdk.config, {
-  coinTypeA: gA, coinTypeB: gB, tickSpacing: FEE_TIERS.memeLaunch.tickSpacing, sqrtPrice: launchPrice,
+  coinTypeA: gA, coinTypeB: gB, tickSpacing: FEE_TIERS.volatile.tickSpacing, sqrtPrice: launchPrice,
   tickLower, tickUpper, amountA: 10_000_000_000_000n, amountB: addSlippage(launchQuote.amountB, 50), fixAmountA: true,
 }));
-check('a full-range launch pool created through the SDK', launch.ok, launch.status.slice(0, 120));
+check('a full-range pool created through the SDK', launch.ok, launch.status.slice(0, 120));
 const poolGA = await sdk.getPool(created(launch, '::pool::Pool<'));
-check('it starts at the launch fee', poolGA.feeRate === FEE_TIERS.memeLaunch.feeRate, poolGA.feeRate);
+check('it starts at the fee of its tier', poolGA.feeRate === FEE_TIERS.volatile.feeRate, poolGA.feeRate);
 check('at the requested price', Math.abs(Number(sqrtPriceToPrice(poolGA.sqrtPrice, 8, 9)) / 0.5 - 1) < 1e-9, sqrtPriceToPrice(poolGA.sqrtPrice, 8, 9));
 
 const second = sortCoins(BETA, GAMMA);
