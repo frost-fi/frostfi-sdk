@@ -12,6 +12,7 @@ const MESSAGES: Record<string, string> = {
   EInvalidCoinOrder: 'The coins are in the wrong order for this pool.',
   EPoolCreationCapRequired: 'This coin\'s issuer has locked pool creation.',
   ECurrentTickOutsideRange: 'The price moved outside this range. Fix the other coin instead.',
+  EPoolAlreadyExists: 'A pool for this pair and tier already exists.',
   ERewardsNotCollected: 'Collect this position\'s rewards before closing it.',
 };
 

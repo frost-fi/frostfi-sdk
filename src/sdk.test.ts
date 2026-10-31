@@ -73,6 +73,19 @@ describe('errors', () => {
 });
 
 describe('api', () => {
+  it('never calls fetch as a method, which browsers refuse', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = async function (this: unknown) {
+      if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+      return new Response('{"pools":[]}');
+    } as typeof fetch;
+    try {
+      await expect(new YetiSwapApi('http://x').pools()).resolves.toEqual([]);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it('builds requests and surfaces errors', async () => {
     const seen: string[] = [];
     const fetcher = (async (url: string) => {

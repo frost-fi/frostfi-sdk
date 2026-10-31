@@ -5,7 +5,8 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { normalizeStructTag } from '@mysten/sui/utils';
 import {
-  FEE_TIERS, YetiSwapApi, YetiSwapSDK, addSlippage, buildBurnPosition, buildCollectBurned, buildCreatePool, buildSwap, decodeError,
+  FEE_TIERS, YetiSwapApi, YetiSwapSDK, addSlippage, buildBurnPosition, buildClaimRefFee, buildCollectBurned, buildCreatePool,
+  buildMintPoolCreationCap, buildRouteSwap, buildSwap, decodeError,
   fullRangeTicks, getAmountsForLiquidity, getLiquidityForAmount, isCoinOrderValid, priceToSqrtPrice, sortCoins, sqrtPriceToPrice,
   sqrtPriceToTick, subSlippage, tickToSqrtPrice, tickToU32,
 } from '../src/index.js';
@@ -237,6 +238,43 @@ console.log('  -- position lifecycle');
   await send(buildSwap(sdk.config, { pool, a2b: true, byAmountIn: true, amount: 100_000_000_000n, amountLimit: 0n }));
   const fees = await send(buildCollectBurned(sdk.config, { pool, burnedPosition: burned }));
   check('a burned position still earns fees', fees.ok && delta(fees, pool.coinTypeA) > 0n, delta(fees, pool.coinTypeA));
+}
+
+console.log('  -- rewards');
+{
+  const pool = await sdk.getPool(env.POOL2);
+  const rewardCoin = normalizeStructTag(ALPHA);
+  const before = await sdk.getPendingRewards({ pool, position: env.POSITION2 });
+  check('rewards are pending', before.rewards.length === 1 && before.rewards[0]! > 0n, before.rewards[0]);
+  const collected = await send(sdk.buildCollect(pool, { position: env.POSITION2, rewardCoins: [rewardCoin] }));
+  check('collecting pays at least what was pending', collected.ok && delta(collected, rewardCoin) >= before.rewards[0]!, `${delta(collected, rewardCoin)} vs ${before.rewards[0]}`);
+}
+
+console.log('  -- partners');
+{
+  const pool = await sdk.getPool(env.POOL1);
+  const partner = env.PARTNER as string;
+  const direct = await send(buildSwap(sdk.config, { pool, a2b: true, byAmountIn: true, amount: 2_000_000_000n, amountLimit: 0n, partner }));
+  check('a partner swap', direct.ok, direct.status.slice(0, 120));
+  const first = pool;
+  const route = await send(buildRouteSwap(sdk.config, {
+    first, second: poolGB, coinIn: ALPHA, coinMiddle: BETA, coinOut: GAMMA, byAmountIn: true, amount: 1_000_000_000n, amountLimit: 0n, partner, recipient: sender,
+  }));
+  check('a partner route', route.ok, route.status.slice(0, 160));
+  const claimed = await send(buildClaimRefFee(sdk.config, { coinType: pool.coinTypeA, partner, partnerCap: env.PARTNER_CAP }));
+  check('referral fees can be claimed', claimed.ok && delta(claimed, pool.coinTypeA) > 0n, delta(claimed, pool.coinTypeA));
+}
+
+console.log('  -- issuer lock');
+{
+  const mint = await send(buildMintPoolCreationCap(sdk.config, { coinType: GAMMA, treasuryCap: env.TREASURY_GAMMA, lock: true }));
+  check('an issuer can lock pool creation for a coin', mint.ok, mint.status.slice(0, 160));
+  const sorted = sortCoins(GAMMA, BETA);
+  const refused = await client.signAndExecuteTransaction({
+    signer: keypair,
+    transaction: buildCreatePool(sdk.config, { ...sorted, tickSpacing: 2, sqrtPrice: 1n << 64n, tickLower: -6600, tickUpper: 6600, amountA: 1_000_000n, amountB: 2_000_000n, fixAmountA: true }),
+  }).then((r) => JSON.stringify((r.FailedTransaction ?? r.Transaction)?.status), (e) => String(e));
+  check('then nobody else can create its pools, and the reason is clear', decodeError(refused)?.name === 'EPoolCreationCapRequired', decodeError(refused)?.message ?? refused.slice(0, 200));
 }
 
 console.log('  -- backend client');

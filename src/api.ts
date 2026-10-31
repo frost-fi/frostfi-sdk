@@ -13,6 +13,7 @@ export interface ApiToken {
 export interface ApiReward {
   coin_type: string;
   symbol: string;
+  decimals: number | null;
   per_day: number;
   price_usd: number | null;
   apr: number | null;
@@ -66,6 +67,8 @@ export interface ApiPosition {
   liquidity: string;
   status: 'open' | 'closed' | 'burned';
   opened_at: number;
+  /** Set once burned: this is the object that collects its fees and rewards. */
+  burned_position_id: string | null;
   in_range: boolean;
   amount_a: string;
   amount_b: string;
@@ -137,7 +140,8 @@ export class YetiSwapApi {
   private readonly baseUrl: string;
   private readonly fetcher: typeof fetch;
 
-  constructor(baseUrl: string, fetcher: typeof fetch = fetch) {
+  // Wrapped because browsers reject window.fetch when it's called as a method of something else.
+  constructor(baseUrl: string, fetcher: typeof fetch = (...args) => fetch(...args)) {
     this.baseUrl = baseUrl.replace(/\/$/, '');
     this.fetcher = fetcher;
   }
