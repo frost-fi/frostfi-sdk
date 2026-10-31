@@ -1,0 +1,257 @@
+// Run by backend/e2e/run.py against a live local chain, the real backend and the real contracts.
+import { bcs } from '@mysten/sui/bcs';
+import { SuiGrpcClient } from '@mysten/sui/grpc';
+import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
+import { Transaction } from '@mysten/sui/transactions';
+import { normalizeStructTag } from '@mysten/sui/utils';
+import {
+  FEE_TIERS, YetiSwapApi, YetiSwapSDK, addSlippage, buildBurnPosition, buildCollectBurned, buildCreatePool, buildSwap, decodeError,
+  fullRangeTicks, getAmountsForLiquidity, getLiquidityForAmount, isCoinOrderValid, priceToSqrtPrice, sortCoins, sqrtPriceToPrice,
+  sqrtPriceToTick, subSlippage, tickToSqrtPrice, tickToU32,
+} from '../src/index.js';
+import type { PoolRef, Trade } from '../src/index.js';
+
+const env = JSON.parse(process.env.YETISWAP_E2E!);
+const client = new SuiGrpcClient({ network: 'localnet', baseUrl: env.grpc });
+const keypair = Ed25519Keypair.fromSecretKey(env.deployer_key);
+const sender = keypair.toSuiAddress();
+const api = new YetiSwapApi(env.api);
+const sdk = await YetiSwapSDK.fromApi(client, env.api);
+const { ALPHA, BETA, GAMMA } = env as { ALPHA: string; BETA: string; GAMMA: string };
+const failed: string[] = [];
+
+function check(name: string, ok: boolean, detail: unknown = ''): void {
+  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name}${detail === '' ? '' : `  [${detail}]`}`);
+  if (!ok) failed.push(name);
+}
+
+async function send(tx: Transaction) {
+  tx.setSender(sender);
+  const result = await client.signAndExecuteTransaction({
+    signer: keypair,
+    transaction: tx,
+    include: { effects: true, balanceChanges: true, events: true, objectTypes: true },
+  });
+  const executed = result.Transaction ?? result.FailedTransaction;
+  await client.core.waitForTransaction({ digest: executed!.digest });
+  return { ok: result.$kind === 'Transaction', tx: executed!, status: JSON.stringify(executed!.status) };
+}
+
+function delta(result: Awaited<ReturnType<typeof send>>, coinType: string): bigint {
+  const wanted = normalizeStructTag(coinType);
+  return (result.tx.balanceChanges ?? [])
+    .filter((c) => normalizeStructTag(c.coinType) === wanted && c.address === sender)
+    .reduce((sum, c) => sum + BigInt(c.amount), 0n);
+}
+
+// PositionInfo records share the Position prefix, so a plain type has to match to the end.
+function matches(type: string | undefined, suffix: string): boolean {
+  return !!type && (suffix.endsWith('<') ? type.includes(suffix) : type.endsWith(suffix));
+}
+
+function created(result: Awaited<ReturnType<typeof send>>, suffix: string): string {
+  const types = result.tx.objectTypes ?? {};
+  const change = (result.tx.effects?.changedObjects ?? []).find((o) => o.idOperation === 'Created' && matches(types[o.objectId], suffix));
+  if (!change) throw new Error(`no ${suffix} created: ${result.status}`);
+  return change.objectId;
+}
+
+console.log('  -- math against the contract\'s own functions');
+{
+  const ticks = [-443636, -300001, -100000, -6601, -1, 0, 1, 2, 6601, 100000, 300001, 443635];
+  const integerMate = env.integer_mate as string;
+  const clmm = sdk.config.clmmPackage;
+  const tx = new Transaction();
+  for (const tick of ticks) {
+    const i32 = tx.moveCall({ target: `${integerMate}::i32::from_u32`, arguments: [tx.pure.u32(tickToU32(tick))] });
+    tx.moveCall({ target: `${clmm}::tick_math::get_sqrt_price_at_tick`, arguments: [i32] });
+  }
+  tx.setSender(sender);
+  const sim = await client.core.simulateTransaction({ transaction: tx, checksEnabled: false, include: { commandResults: true } });
+  const prices = (sim.commandResults ?? []).filter((_, i) => i % 2 === 1).map((c) => BigInt(bcs.u128().parse(c.returnValues[0]!.bcs)));
+  check('tick to price matches on 12 ticks across the range', prices.length === 12 && ticks.every((t, i) => tickToSqrtPrice(t) === prices[i]));
+
+  const samples = [4295048016n, 123456789012345n, 18446744073709551616n, 18446744073709551617n, 999999999999999999999n, 79226673515401279992447579055n];
+  const tickTx = new Transaction();
+  for (const price of samples) tickTx.moveCall({ target: `${clmm}::tick_math::get_tick_at_sqrt_price`, arguments: [tickTx.pure.u128(price)] });
+  tickTx.setSender(sender);
+  const tickSim = await client.core.simulateTransaction({ transaction: tickTx, checksEnabled: false, include: { commandResults: true } });
+  const chainTicks = (tickSim.commandResults ?? []).map((c) => bcs.struct('I32', { bits: bcs.u32() }).parse(c.returnValues[0]!.bcs).bits | 0);
+  check('price to tick matches at the edges', samples.every((p, i) => sqrtPriceToTick(p) === chainTicks[i]), chainTicks.join(','));
+
+  const cases: [bigint, number, number, bigint, boolean][] = [
+    [18446744073709551616n, -6600, 6600, 1_000_000_007n, true],
+    [18446744073709551616n, -6600, 6600, 1_000_000_007n, false],
+    [tickToSqrtPrice(-3333) + 12345n, -6600, 6600, 987_654_321n, true],
+    [tickToSqrtPrice(3333) - 777n, -220, 6600, 987_654_321n, false],
+    [tickToSqrtPrice(-300000), -300060, 300060, 123_456n, true],
+    [tickToSqrtPrice(300000), -300060, 300060, 123_456n, false],
+    [tickToSqrtPrice(-7000), -6600, 6600, 5_000n, true],
+    [tickToSqrtPrice(7000), -6600, 6600, 5_000n, false],
+  ];
+  const liquidityTx = new Transaction();
+  const i32 = (t: number) => liquidityTx.moveCall({ target: `${integerMate}::i32::from_u32`, arguments: [liquidityTx.pure.u32(tickToU32(t))] });
+  for (const [price, lower, upper, amount, fixA] of cases) {
+    liquidityTx.moveCall({
+      target: `${clmm}::clmm_math::get_liquidity_by_amount`,
+      arguments: [i32(lower), i32(upper), i32(sqrtPriceToTick(price)), liquidityTx.pure.u128(price), liquidityTx.pure.u64(amount), liquidityTx.pure.bool(fixA)],
+    });
+  }
+  liquidityTx.setSender(sender);
+  const liquiditySim = await client.core.simulateTransaction({ transaction: liquidityTx, checksEnabled: false, include: { commandResults: true } });
+  const results = (liquiditySim.commandResults ?? []).filter((c) => c.returnValues.length === 3);
+  let matches = results.length === cases.length;
+  cases.forEach(([price, lower, upper, amount, fixA], i) => {
+    const mine = getLiquidityForAmount(price, lower, upper, amount, fixA);
+    const theirs = results[i];
+    if (!theirs) return;
+    const [l, a, b] = [bcs.u128().parse(theirs.returnValues[0]!.bcs), bcs.u64().parse(theirs.returnValues[1]!.bcs), bcs.u64().parse(theirs.returnValues[2]!.bcs)];
+    if (mine.liquidity !== BigInt(l) || mine.amountA !== BigInt(a) || mine.amountB !== BigInt(b)) {
+      matches = false;
+      console.log('    differs:', i, mine, l, a, b);
+    }
+  });
+  check('liquidity sizing matches on 8 cases, in and out of range', matches, results.length);
+}
+
+console.log('  -- coin order and pool creation');
+const pool1 = await sdk.getPool(env.POOL1);
+check('getPool reads a live pool', pool1.tickSpacing === 60 && pool1.sqrtPrice > 0n && pool1.coinTypeA.endsWith('::beta::BETA'), pool1.feeRate);
+check('getPool matches the backend', (await api.pool(env.POOL1)).sqrt_price === pool1.sqrtPrice.toString());
+check('sortCoins agrees with deployed pools', isCoinOrderValid(pool1.coinTypeA, pool1.coinTypeB) && !sortCoins(BETA, ALPHA).swapped);
+
+const { coinTypeA: gA, coinTypeB: gB } = sortCoins(ALPHA, GAMMA);
+const { tickLower, tickUpper } = fullRangeTicks(FEE_TIERS.memeLaunch.tickSpacing);
+const launchPrice = priceToSqrtPrice('0.5', 8, 9);
+const launchQuote = getLiquidityForAmount(launchPrice, tickLower, tickUpper, 10_000_000_000_000n, true);
+const launch = await send(buildCreatePool(sdk.config, {
+  coinTypeA: gA, coinTypeB: gB, tickSpacing: FEE_TIERS.memeLaunch.tickSpacing, sqrtPrice: launchPrice,
+  tickLower, tickUpper, amountA: 10_000_000_000_000n, amountB: addSlippage(launchQuote.amountB, 50), fixAmountA: true,
+}));
+check('a full-range launch pool created through the SDK', launch.ok, launch.status.slice(0, 120));
+const poolGA = await sdk.getPool(created(launch, '::pool::Pool<'));
+check('it starts at the launch fee', poolGA.feeRate === FEE_TIERS.memeLaunch.feeRate, poolGA.feeRate);
+check('at the requested price', Math.abs(Number(sqrtPriceToPrice(poolGA.sqrtPrice, 8, 9)) / 0.5 - 1) < 1e-9, sqrtPriceToPrice(poolGA.sqrtPrice, 8, 9));
+
+const second = sortCoins(BETA, GAMMA);
+const poolGB = await sdk.getPool(created(await send(buildCreatePool(sdk.config, {
+  ...second, tickSpacing: 60, sqrtPrice: 1n << 64n, tickLower: -6600, tickUpper: 6600,
+  amountA: 100_000_000_000_000n, amountB: 200_000_000_000_000n, fixAmountA: true,
+})), '::pool::Pool<'));
+const triangle: PoolRef[] = [pool1, poolGA, poolGB];
+
+console.log('  -- swaps: the quote must equal what executes');
+for (const [name, a2b, byAmountIn] of [['a to b, exact in', true, true], ['b to a, exact in', false, true], ['a to b, exact out', true, false], ['b to a, exact out', false, false]] as const) {
+  const pool = await sdk.getPool(env.POOL1);
+  const amount = 1_234_567_890n;
+  const quote = await sdk.quoteSwap({ pool, a2b, byAmountIn, amount });
+  const limit = byAmountIn ? subSlippage(quote.amountOut, 50) : addSlippage(quote.amountIn, 50);
+  const result = await send(buildSwap(sdk.config, { pool, a2b, byAmountIn, amount, amountLimit: limit }));
+  const [coinIn, coinOut] = a2b ? [pool.coinTypeA, pool.coinTypeB] : [pool.coinTypeB, pool.coinTypeA];
+  const paid = -delta(result, coinIn);
+  const got = delta(result, coinOut);
+  check(name, result.ok && paid === quote.amountIn && got === quote.amountOut, `in ${paid}/${quote.amountIn} out ${got}/${quote.amountOut}`);
+}
+{
+  const pool = await sdk.getPool(env.POOL1);
+  const quote = await sdk.quoteSwap({ pool, a2b: true, byAmountIn: true, amount: 1_000_000n });
+  const tooHigh = await client.signAndExecuteTransaction({
+    signer: keypair,
+    transaction: buildSwap(sdk.config, { pool, a2b: true, byAmountIn: true, amount: 1_000_000n, amountLimit: quote.amountOut + 1n }),
+  }).then((r) => JSON.stringify((r.FailedTransaction ?? r.Transaction)?.status), (e) => String(e));
+  const decoded = decodeError(tooHigh);
+  check('a tight limit is refused, with a readable reason', decoded?.name === 'EAmountLimitExceeded', decoded?.message ?? tooHigh.slice(0, 200));
+}
+
+console.log('  -- two-hop routes: every shape, both ways');
+for (const [coinIn, coinOut] of [[ALPHA, GAMMA], [GAMMA, ALPHA], [BETA, GAMMA], [GAMMA, BETA], [ALPHA, BETA], [BETA, ALPHA]] as [string, string][]) {
+  for (const byAmountIn of [true, false]) {
+    const amount = 500_000_000n;
+    const label = `${coinIn.split('::').pop()} to ${coinOut.split('::').pop()}, exact ${byAmountIn ? 'in' : 'out'}`;
+    const routes = await routesOnly(coinIn, coinOut, amount, byAmountIn);
+    if (!routes) {
+      check(label, false, 'no route');
+      continue;
+    }
+    const result = await send(sdk.buildTrade(routes, { byAmountIn, amount, sender, slippageBps: 100 }));
+    const paid = -delta(result, coinIn);
+    const got = delta(result, coinOut);
+    const exact = byAmountIn ? paid === routes.amountIn && got === routes.amountOut : got === amount && paid <= addSlippage(routes.amountIn, 100);
+    check(label, result.ok && exact, result.ok ? `in ${paid} out ${got} quoted ${routes.amountIn}/${routes.amountOut}` : result.status.slice(0, 180));
+  }
+}
+
+async function routesOnly(coinIn: string, coinOut: string, amount: bigint, byAmountIn: boolean): Promise<Trade | undefined> {
+  const a = normalizeStructTag(coinIn);
+  const b = normalizeStructTag(coinOut);
+  const pools = triangle.map((p) => ({ ...p, coinTypeA: normalizeStructTag(p.coinTypeA), coinTypeB: normalizeStructTag(p.coinTypeB) }));
+  const first = pools.find((p) => [p.coinTypeA, p.coinTypeB].includes(a) && ![p.coinTypeA, p.coinTypeB].includes(b));
+  const second = pools.find((p) => [p.coinTypeA, p.coinTypeB].includes(b) && ![p.coinTypeA, p.coinTypeB].includes(a));
+  return sdk.bestTrade({ coinIn, coinOut, amount, byAmountIn, pools: [first!, second!] });
+}
+
+console.log('  -- best route');
+{
+  const trade = await sdk.bestTrade({ coinIn: ALPHA, coinOut: BETA, amount: 1_000_000_000n, byAmountIn: true });
+  check('bestTrade finds a path from the backend\'s pools', trade !== undefined, trade?.kind);
+  const direct = await sdk.quoteSwap({ pool: pool1, a2b: false, byAmountIn: true, amount: 1_000_000_000n });
+  check('it is at least as good as the direct pool', trade !== undefined && trade.amountOut >= direct.amountOut);
+}
+
+console.log('  -- position lifecycle');
+{
+  const pool = await sdk.getPool(env.POOL1);
+  const range = { tickLower: -6600, tickUpper: 6600 };
+  const open = await send(sdk.buildOpenPosition(pool, { ...range, amount: 5_000_000_000n, fixAmountA: true }));
+  const position = created(open, '::position::Position');
+  check('open: exact amount of the fixed coin', -delta(open, pool.coinTypeA) === 5_000_000_000n, delta(open, pool.coinTypeA));
+  const expected = getLiquidityForAmount(pool.sqrtPrice, range.tickLower, range.tickUpper, 5_000_000_000n, true);
+  check('open: other coin matches the SDK', -delta(open, pool.coinTypeB) === expected.amountB, `${-delta(open, pool.coinTypeB)} vs ${expected.amountB}`);
+
+  const live = await sdk.getPool(env.POOL1);
+  const added = await send(sdk.buildAddLiquidity(live, { position, ...range, amount: 1_000_000_000n, fixAmountA: false }));
+  check('add liquidity', added.ok, added.status.slice(0, 120));
+
+  for (const a2b of [true, false]) await send(buildSwap(sdk.config, { pool, a2b, byAmountIn: true, amount: 300_000_000_000n, amountLimit: 0n }));
+  const pending = await sdk.getPendingRewards({ pool, position });
+  check('pending fees accrued', pending.feeA > 0n && pending.feeB > 0n, `${pending.feeA}/${pending.feeB}`);
+  const collected = await send(sdk.buildCollect(pool, { position }));
+  check('collect pays exactly what was pending', delta(collected, pool.coinTypeA) === pending.feeA && delta(collected, pool.coinTypeB) === pending.feeB, `${delta(collected, pool.coinTypeA)}/${pending.feeA}`);
+
+  const { object } = await client.core.getObject({ objectId: position, include: { json: true } });
+  const liquidity = BigInt((object.json as { liquidity: string }).liquidity);
+  const current = await sdk.getPool(env.POOL1);
+  const removed = await send(sdk.buildRemoveLiquidity(current, { position, ...range, liquidity: liquidity / 2n }));
+  const out = getAmountsForLiquidity(current.sqrtPrice, range.tickLower, range.tickUpper, liquidity / 2n, false);
+  check('remove pays what the SDK computes', delta(removed, pool.coinTypeA) === out.amountA && delta(removed, pool.coinTypeB) === out.amountB, `${delta(removed, pool.coinTypeA)} vs ${out.amountA}`);
+
+  const close = await send(sdk.buildClosePosition(await sdk.getPool(env.POOL1), { position, ...range, liquidity: liquidity - liquidity / 2n }));
+  check('close', close.ok, close.status.slice(0, 120));
+  const gone = await client.core.getObject({ objectId: position }).then(() => false, () => true);
+  check('the position object is gone', gone);
+
+  const toBurn = created(await send(sdk.buildOpenPosition(await sdk.getPool(env.POOL1), { ...range, amount: 1_000_000_000n, fixAmountA: true })), '::position::Position');
+  const burn = await send(buildBurnPosition(sdk.config, { pool, position: toBurn }));
+  const burned = created(burn, '::lp_burn::BurnedPosition');
+  check('burn', burn.ok);
+  await send(buildSwap(sdk.config, { pool, a2b: true, byAmountIn: true, amount: 100_000_000_000n, amountLimit: 0n }));
+  const fees = await send(buildCollectBurned(sdk.config, { pool, burnedPosition: burned }));
+  check('a burned position still earns fees', fees.ok && delta(fees, pool.coinTypeA) > 0n, delta(fees, pool.coinTypeA));
+}
+
+console.log('  -- backend client');
+{
+  const pools = await api.pools({ sort: 'tvl', limit: 2 });
+  check('pools, paged and sorted', pools.length === 2);
+  const candles = await api.candles(env.POOL1, { interval: '1m', limit: 10 });
+  check('candles', candles.length > 0 && candles[0]!.open > 0);
+  check('depth', (await api.depth(env.POOL1)).ticks.length > 0);
+  check('daily history', (await api.poolHistory(env.POOL1)).length > 0);
+  check('account trades', (await api.accountSwaps(sender, { limit: 5 })).length === 5);
+  check('positions', (await api.positions(sender)).length > 0);
+  check('tokens', (await api.tokens()).length >= 3);
+  check('stats', (await api.stats()).pools >= 6);
+  check('a 404 is a typed error', await api.pool('0xdead').then(() => false, (e) => e.status === 404));
+}
+
+if (failed.length) process.exitCode = 1;

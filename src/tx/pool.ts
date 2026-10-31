@@ -1,0 +1,73 @@
+import { Transaction } from '@mysten/sui/transactions';
+import { isCoinOrderValid } from '../coins.js';
+import { CLOCK, type YetiSwapConfig } from '../config.js';
+import { tickToU32 } from '../math/tick.js';
+import { coinIn } from './swap.js';
+
+export interface CreatePoolParams {
+  coinTypeA: string;
+  coinTypeB: string;
+  tickSpacing: number;
+  sqrtPrice: bigint;
+  url?: string;
+  tickLower: number;
+  tickUpper: number;
+  /** The fixed coin's exact amount and the other coin's maximum. */
+  amountA: bigint;
+  amountB: bigint;
+  fixAmountA: boolean;
+}
+
+/** Creates a pool with its first position, which is how anyone but a pool manager creates one. */
+export function buildCreatePool(config: YetiSwapConfig, params: CreatePoolParams, tx = new Transaction()): Transaction {
+  const { coinTypeA, coinTypeB } = params;
+  if (!isCoinOrderValid(coinTypeA, coinTypeB)) throw new Error('coins are in the wrong order: use sortCoins');
+  tx.moveCall({
+    target: `${config.integratePackage}::pool_script::create_pool_with_liquidity`,
+    typeArguments: [coinTypeA, coinTypeB],
+    arguments: [
+      tx.object(config.globalConfig),
+      tx.object(config.pools),
+      tx.pure.u32(params.tickSpacing),
+      tx.pure.u128(params.sqrtPrice),
+      tx.pure.string(params.url ?? ''),
+      tx.add(coinIn(coinTypeA, params.amountA)),
+      tx.add(coinIn(coinTypeB, params.amountB)),
+      tx.pure.u32(tickToU32(params.tickLower)),
+      tx.pure.u32(tickToU32(params.tickUpper)),
+      tx.pure.u64(params.amountA),
+      tx.pure.u64(params.amountB),
+      tx.pure.bool(params.fixAmountA),
+      tx.object(CLOCK),
+    ],
+  });
+  return tx;
+}
+
+/** Lets a coin's issuer stop anyone else creating pools for it. Needs the coin's TreasuryCap. */
+export function buildMintPoolCreationCap(
+  config: YetiSwapConfig,
+  params: { coinType: string; treasuryCap: string; lock: boolean },
+  tx = new Transaction(),
+): Transaction {
+  tx.moveCall({
+    target: `${config.integratePackage}::pool_creator::mint_pool_creation_cap`,
+    typeArguments: [params.coinType],
+    arguments: [tx.object(config.globalConfig), tx.object(config.pools), tx.object(params.treasuryCap), tx.pure.bool(params.lock)],
+  });
+  return tx;
+}
+
+/** Claims a partner's referral fees for one coin. */
+export function buildClaimRefFee(
+  config: YetiSwapConfig,
+  params: { coinType: string; partner: string; partnerCap: string },
+  tx = new Transaction(),
+): Transaction {
+  tx.moveCall({
+    target: `${config.integratePackage}::partner_script::claim_ref_fee`,
+    typeArguments: [params.coinType],
+    arguments: [tx.object(config.globalConfig), tx.object(params.partnerCap), tx.object(params.partner)],
+  });
+  return tx;
+}

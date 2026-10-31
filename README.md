@@ -1,0 +1,80 @@
+# @yetiswap/sdk
+
+TypeScript SDK for YetiSwap on Sui. Builds on `@mysten/sui` with its gRPC client, and has no other dependencies.
+
+```ts
+import { SuiGrpcClient } from '@mysten/sui/grpc';
+import { YetiSwapSDK } from '@yetiswap/sdk';
+
+const client = new SuiGrpcClient({ network: 'mainnet', baseUrl: 'https://fullnode.mainnet.sui.io:443' });
+const sdk = await YetiSwapSDK.fromApi(client, 'https://api.example.com'); // takes the addresses from /config
+```
+
+## Swap
+
+```ts
+const amount = parseAmount('10', 9);
+const trade = await sdk.bestTrade({ coinIn, coinOut, amount, byAmountIn: true }); // direct pools and two-hop routes
+if (!trade) throw new Error('no route');
+
+const tx = sdk.buildTrade(trade, { byAmountIn: true, amount, sender, slippageBps: 50 });
+```
+
+Quotes run the contract's own calculation in a simulation, at the live state and the fee right now, so they match
+what executes unless the pool moves first. That's what the slippage limit is for. Sign and send `tx` with your wallet.
+
+## Liquidity
+
+```ts
+const pool = await sdk.getPool(poolId);
+const tickLower = priceToTick('0.8', 9, 6, pool.tickSpacing);
+const tickUpper = priceToTick('1.2', 9, 6, pool.tickSpacing);
+
+sdk.buildOpenPosition(pool, { tickLower, tickUpper, amount, fixAmountA: true });
+sdk.buildAddLiquidity(pool, { position, tickLower, tickUpper, amount, fixAmountA: true });
+sdk.buildRemoveLiquidity(pool, { position, tickLower, tickUpper, liquidity });
+sdk.buildCollect(pool, { position, rewardCoins });
+sdk.buildClosePosition(pool, { position, tickLower, tickUpper, liquidity, rewardCoins });
+
+await sdk.getPendingRewards({ pool, position }); // exactly what collecting would pay
+```
+
+`buildBurnPosition` locks a position's liquidity for good. Nothing can bring it back. Fees and rewards stay
+collectable with `buildCollectBurned`.
+
+## Launching a memecoin
+
+```ts
+const { coinTypeA, coinTypeB } = sortCoins(coinX, coinY); // pools take their coins in one order only
+const { tickLower, tickUpper } = fullRangeTicks(FEE_TIERS.memeLaunch.tickSpacing);
+
+buildCreatePool(sdk.config, {
+  coinTypeA, coinTypeB, tickLower, tickUpper,
+  tickSpacing: FEE_TIERS.memeLaunch.tickSpacing,
+  sqrtPrice: priceToSqrtPrice('0.001', 9, 6),
+  amountA, amountB, fixAmountA: true,
+});
+```
+
+The pool opens at 5% and the backend steps it down to 1% over the first hour. Use `FEE_TIERS.meme` for a coin that
+already trades elsewhere. `buildMintPoolCreationCap` lets the issuer stop anyone else creating pools for the coin.
+
+## Backend data
+
+`sdk.api` is a typed client for the backend: `pools`, `candles`, `depth`, `poolHistory`, `poolSwaps`, `accountSwaps`,
+`positions`, `tokens`, `verifiedTokens`, `feeHistory`, `stats` and `dailyStats`.
+
+## Errors
+
+`decodeError(text)` turns a failed transaction's status into the contract's error name and a sentence for the user.
+
+## Maths
+
+Everything in `src/math` mirrors the Move code in BigInt. The constants and error codes are generated from the Move
+sources by `pnpm generate`, so run that after changing them.
+
+## Testing
+
+`pnpm test` runs the unit tests. `backend/e2e/run.py -k sdk` runs the SDK against the real contracts on a local chain:
+the maths against the contract's own functions, every quote against what executed, all four router shapes both
+ways, and the full position lifecycle.

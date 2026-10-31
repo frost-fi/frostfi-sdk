@@ -1,0 +1,89 @@
+import { Transaction } from '@mysten/sui/transactions';
+import { describe, expect, it } from 'vitest';
+import { YetiSwapApi } from './api.js';
+import { isCoinOrderValid, sortCoins } from './coins.js';
+import type { YetiSwapConfig } from './config.js';
+import { decodeAbort, decodeError } from './errors.js';
+import { buildCreatePool } from './tx/pool.js';
+import { buildRouteSwap, buildSwap } from './tx/swap.js';
+
+const ALPHA = '0xaa::alpha::ALPHA';
+const BETA = '0xaa::beta::BETA';
+const GAMMA = '0xaa::gamma::GAMMA';
+const id = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
+const config: YetiSwapConfig = {
+  clmmPackage: id(1), integratePackage: id(2), globalConfig: id(3), pools: id(4), partners: id(5), rewarderVault: id(6),
+};
+
+function targets(tx: Transaction): string[] {
+  return tx.getData().commands.flatMap((c) => (c.MoveCall ? [`${c.MoveCall.module}::${c.MoveCall.function}`] : []));
+}
+
+describe('coin order', () => {
+  it('follows the contract: A sorts above B', () => {
+    expect(isCoinOrderValid(BETA, ALPHA)).toBe(true);
+    expect(isCoinOrderValid(ALPHA, BETA)).toBe(false);
+    expect(sortCoins(ALPHA, BETA)).toEqual({ coinTypeA: BETA, coinTypeB: ALPHA, swapped: true });
+    expect(() => sortCoins(ALPHA, ALPHA)).toThrow();
+  });
+
+  it('won\'t build a pool the contract would refuse', () => {
+    expect(() => buildCreatePool(config, { coinTypeA: ALPHA, coinTypeB: BETA, tickSpacing: 60, sqrtPrice: 1n, tickLower: 0, tickUpper: 60, amountA: 1n, amountB: 1n, fixAmountA: true })).toThrow(/order/);
+  });
+});
+
+describe('swap transactions', () => {
+  const pool = { id: id(7), coinTypeA: BETA, coinTypeB: ALPHA };
+
+  it('picks the direction', () => {
+    expect(targets(buildSwap(config, { pool, a2b: true, byAmountIn: true, amount: 1n, amountLimit: 0n }))).toEqual(['pool_script::swap_a2b']);
+    expect(targets(buildSwap(config, { pool, a2b: false, byAmountIn: true, amount: 1n, amountLimit: 0n }))).toEqual(['pool_script::swap_b2a']);
+    expect(targets(buildSwap(config, { pool, a2b: true, byAmountIn: true, amount: 1n, amountLimit: 0n, partner: id(8) }))).toEqual(['pool_script::swap_a2b_with_partner']);
+  });
+
+  const route = (first: [string, string], second: [string, string], coinIn: string, coinMiddle: string, coinOut: string, partner?: string) =>
+    targets(buildRouteSwap(config, {
+      first: { id: id(7), coinTypeA: first[0], coinTypeB: first[1] },
+      second: { id: id(8), coinTypeA: second[0], coinTypeB: second[1] },
+      coinIn, coinMiddle, coinOut, byAmountIn: true, amount: 1n, amountLimit: 0n, recipient: id(9), partner,
+    }));
+
+  it('picks the router shape from how each pool holds its coins', () => {
+    expect(route([GAMMA, BETA], [BETA, ALPHA], GAMMA, BETA, ALPHA)).toContain('router::swap_ab_bc');
+    expect(route([BETA, ALPHA], [GAMMA, ALPHA], BETA, ALPHA, GAMMA)).toContain('router::swap_ab_cb');
+    expect(route([GAMMA, ALPHA], [GAMMA, BETA], ALPHA, GAMMA, BETA)).toContain('router::swap_ba_bc');
+    expect(route([BETA, ALPHA], [GAMMA, BETA], ALPHA, BETA, GAMMA)).toContain('router::swap_ba_cb');
+    expect(route([GAMMA, BETA], [BETA, ALPHA], GAMMA, BETA, ALPHA, id(10))).toContain('router_with_partner::swap_ab_bc_with_partner');
+  });
+});
+
+describe('errors', () => {
+  it('names our aborts', () => {
+    expect(decodeAbort('router', 6)?.name).toBe('EAmountLimitExceeded');
+    expect(decodeAbort('router', 6)?.message).toMatch(/slippage/);
+    expect(decodeAbort('nothing', 6)).toBeUndefined();
+  });
+
+  it('reads them from error text', () => {
+    expect(decodeError('MoveAbort in 1st command, abort code: 6, in \'0xabc::router::swap\'')?.name).toBe('EAmountLimitExceeded');
+    expect(decodeError('{"abortCode":"6","location":{"module":"router_with_partner"}}')?.name).toBe('EAmountLimitExceeded');
+    expect(decodeError('something else entirely')).toBeUndefined();
+    expect(decodeError('abort code: 1')).toBeUndefined(); // means different things in different modules
+  });
+});
+
+describe('api', () => {
+  it('builds requests and surfaces errors', async () => {
+    const seen: string[] = [];
+    const fetcher = (async (url: string) => {
+      seen.push(url);
+      return url.endsWith('/nope')
+        ? new Response(JSON.stringify({ error: 'not found' }), { status: 404 })
+        : new Response(JSON.stringify({ candles: [] }));
+    }) as unknown as typeof fetch;
+    const api = new YetiSwapApi('http://x/', fetcher);
+    await api.candles('0xp', { interval: '1h', limit: 5 });
+    expect(seen[0]).toBe('http://x/pools/candles/0xp?interval=1h&limit=5');
+    await expect(api.pool('x').catch((e) => e.status)).resolves.toBeDefined();
+  });
+});

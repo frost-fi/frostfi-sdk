@@ -1,0 +1,196 @@
+import type { ClientWithCoreApi } from '@mysten/sui/client';
+import { Transaction } from '@mysten/sui/transactions';
+import { YetiSwapApi } from './api.js';
+import { sameCoin } from './coins.js';
+import type { YetiSwapConfig } from './config.js';
+import { addSlippage, getAmountsForLiquidity, getLiquidityForAmount, subSlippage } from './math/liquidity.js';
+import { type PendingRewards, type RouteQuote, type SwapQuote, getPendingRewards, quoteRoute, quoteSwap } from './quote.js';
+import { buildAddLiquidity, buildClosePosition, buildCollect, buildOpenPosition, buildRemoveLiquidity } from './tx/liquidity.js';
+import { buildRouteSwap, buildSwap } from './tx/swap.js';
+import type { PoolRef, PoolState } from './types.js';
+
+export type Trade =
+  | { kind: 'direct'; quote: SwapQuote; amountIn: bigint; amountOut: bigint; feeRate: number }
+  | { kind: 'route'; first: PoolRef; second: PoolRef; coinIn: string; coinMiddle: string; coinOut: string; quote: RouteQuote; amountIn: bigint; amountOut: bigint };
+
+/** The default if a caller doesn't choose: 0.5%. */
+export const DEFAULT_SLIPPAGE_BPS = 50;
+
+function bits(value: unknown): number {
+  return Number((value as { bits: number | string }).bits) | 0;
+}
+
+export class YetiSwapSDK {
+  readonly client: ClientWithCoreApi;
+  readonly config: YetiSwapConfig;
+  readonly api?: YetiSwapApi;
+
+  constructor(options: { client: ClientWithCoreApi; config: YetiSwapConfig; api?: YetiSwapApi }) {
+    this.client = options.client;
+    this.config = options.config;
+    this.api = options.api;
+  }
+
+  /** Takes the deployment's addresses from the backend. */
+  static async fromApi(client: ClientWithCoreApi, apiUrl: string): Promise<YetiSwapSDK> {
+    const api = new YetiSwapApi(apiUrl);
+    const raw = await api.config();
+    const value = raw as unknown as Record<string, string>;
+    const config: YetiSwapConfig = {
+      clmmPackage: value.clmm_package!,
+      integratePackage: value.integrate_package!,
+      globalConfig: value.global_config!,
+      pools: value.pools!,
+      partners: value.partners!,
+      rewarderVault: value.rewarder_vault!,
+    };
+    return new YetiSwapSDK({ client, config, api });
+  }
+
+  /** Reads a pool from the chain. */
+  async getPool(id: string): Promise<PoolState> {
+    const { object } = await this.client.core.getObject({ objectId: id, include: { json: true } });
+    const fields = object.json as Record<string, unknown>;
+    const match = /::pool::Pool<(.+),\s*(.+)>$/.exec(object.type);
+    if (!match) throw new Error(`${id} is not a pool`);
+    return {
+      id,
+      coinTypeA: match[1]!,
+      coinTypeB: match[2]!,
+      sqrtPrice: BigInt(fields.current_sqrt_price as string),
+      feeRate: Number(fields.fee_rate),
+      tickSpacing: Number(fields.tick_spacing),
+      liquidity: BigInt(fields.liquidity as string),
+      reserveA: BigInt(fields.coin_a as string),
+      reserveB: BigInt(fields.coin_b as string),
+      paused: Boolean(fields.is_pause),
+      currentTick: bits(fields.current_tick_index),
+    };
+  }
+
+  quoteSwap(params: { pool: PoolRef; a2b: boolean; byAmountIn: boolean; amount: bigint }): Promise<SwapQuote> {
+    return quoteSwap(this.client, this.config, params);
+  }
+
+  getPendingRewards(params: { pool: PoolRef; position: string }): Promise<PendingRewards> {
+    return getPendingRewards(this.client, this.config, params);
+  }
+
+  /** Finds the best way from one coin to another: every direct pool and every two-hop path. */
+  async bestTrade(params: { coinIn: string; coinOut: string; amount: bigint; byAmountIn: boolean; pools?: PoolRef[] }): Promise<Trade | undefined> {
+    const { coinIn, coinOut, amount, byAmountIn } = params;
+    const pools = params.pools ?? (await this.listPoolRefs());
+    const has = (pool: PoolRef, coin: string) => sameCoin(pool.coinTypeA, coin) || sameCoin(pool.coinTypeB, coin);
+    const other = (pool: PoolRef, coin: string) => (sameCoin(pool.coinTypeA, coin) ? pool.coinTypeB : pool.coinTypeA);
+
+    const attempts: Promise<Trade | undefined>[] = [];
+    for (const pool of pools) {
+      if (has(pool, coinIn) && has(pool, coinOut)) {
+        attempts.push(
+          this.quoteSwap({ pool, a2b: sameCoin(pool.coinTypeA, coinIn), byAmountIn, amount })
+            .then((quote): Trade => ({ kind: 'direct', quote, amountIn: quote.amountIn, amountOut: quote.amountOut, feeRate: quote.feeRate }))
+            .catch(() => undefined),
+        );
+      }
+    }
+    for (const first of pools) {
+      if (!has(first, coinIn) || has(first, coinOut)) continue;
+      const coinMiddle = other(first, coinIn);
+      for (const second of pools) {
+        if (second.id === first.id || !has(second, coinMiddle) || !has(second, coinOut)) continue;
+        attempts.push(
+          quoteRoute(this.client, this.config, {
+            first,
+            second,
+            firstA2b: sameCoin(first.coinTypeA, coinIn),
+            secondA2b: sameCoin(second.coinTypeA, coinMiddle),
+            byAmountIn,
+            amount,
+          })
+            .then((quote): Trade => ({ kind: 'route', first, second, coinIn, coinMiddle, coinOut, quote, amountIn: quote.amountIn, amountOut: quote.amountOut }))
+            .catch(() => undefined),
+        );
+      }
+    }
+    const trades = (await Promise.all(attempts)).filter((t): t is Trade => t !== undefined && !isExceeded(t));
+    trades.sort((x, y) => {
+      const better = byAmountIn ? y.amountOut - x.amountOut : x.amountIn - y.amountIn;
+      return better > 0n ? 1 : better < 0n ? -1 : 0;
+    });
+    return trades[0];
+  }
+
+  private async listPoolRefs(): Promise<PoolRef[]> {
+    if (!this.api) throw new Error('pass pools, or create the SDK with an API');
+    const pools = await this.api.pools({ limit: 200, sort: 'tvl' });
+    return pools.filter((p) => !p.paused).map((p) => ({ id: p.id, coinTypeA: p.token_a.coin_type, coinTypeB: p.token_b.coin_type }));
+  }
+
+  /** Builds a quoted trade with a slippage limit. */
+  buildTrade(trade: Trade, options: { byAmountIn: boolean; amount: bigint; sender: string; slippageBps?: number; partner?: string }, tx = new Transaction()): Transaction {
+    const { byAmountIn, amount, sender, partner } = options;
+    const slippage = options.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
+    const amountLimit = byAmountIn ? subSlippage(trade.amountOut, slippage) : addSlippage(trade.amountIn, slippage);
+    if (trade.kind === 'direct') {
+      return buildSwap(this.config, { pool: trade.quote.pool, a2b: trade.quote.a2b, byAmountIn, amount, amountLimit, partner }, tx);
+    }
+    return buildRouteSwap(this.config, { ...trade, byAmountIn, amount, amountLimit, partner, recipient: sender }, tx);
+  }
+
+  /** Opens a position sized from one coin, allowing the other to move by the slippage. */
+  buildOpenPosition(
+    pool: PoolState,
+    params: { tickLower: number; tickUpper: number; amount: bigint; fixAmountA: boolean; slippageBps?: number },
+    tx = new Transaction(),
+  ): Transaction {
+    const { amountA, amountB } = fixedAmounts(pool, params);
+    return buildOpenPosition(this.config, { pool, tickLower: params.tickLower, tickUpper: params.tickUpper, amountA, amountB, fixAmountA: params.fixAmountA }, tx);
+  }
+
+  buildAddLiquidity(
+    pool: PoolState,
+    params: { position: string; tickLower: number; tickUpper: number; amount: bigint; fixAmountA: boolean; slippageBps?: number },
+    tx = new Transaction(),
+  ): Transaction {
+    const { amountA, amountB } = fixedAmounts(pool, params);
+    return buildAddLiquidity(this.config, { pool, position: params.position, amountA, amountB, fixAmountA: params.fixAmountA }, tx);
+  }
+
+  /** Removes liquidity, setting the minimums from the live price and the slippage. */
+  buildRemoveLiquidity(
+    pool: PoolState,
+    params: { position: string; tickLower: number; tickUpper: number; liquidity: bigint; slippageBps?: number },
+    tx = new Transaction(),
+  ): Transaction {
+    const { amountA, amountB } = getAmountsForLiquidity(pool.sqrtPrice, params.tickLower, params.tickUpper, params.liquidity, false);
+    const slippage = params.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
+    return buildRemoveLiquidity(this.config, { pool, position: params.position, liquidity: params.liquidity, minAmountA: subSlippage(amountA, slippage), minAmountB: subSlippage(amountB, slippage) }, tx);
+  }
+
+  buildCollect(pool: PoolRef, params: { position: string; rewardCoins?: string[] }, tx = new Transaction()): Transaction {
+    return buildCollect(this.config, { pool, ...params }, tx);
+  }
+
+  buildClosePosition(
+    pool: PoolState,
+    params: { position: string; tickLower: number; tickUpper: number; liquidity: bigint; rewardCoins?: string[]; slippageBps?: number },
+    tx = new Transaction(),
+  ): Transaction {
+    const { amountA, amountB } = getAmountsForLiquidity(pool.sqrtPrice, params.tickLower, params.tickUpper, params.liquidity, false);
+    const slippage = params.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
+    return buildClosePosition(this.config, { pool, position: params.position, rewardCoins: params.rewardCoins, minAmountA: subSlippage(amountA, slippage), minAmountB: subSlippage(amountB, slippage) }, tx);
+  }
+}
+
+function isExceeded(trade: Trade): boolean {
+  return trade.quote.isExceed;
+}
+
+function fixedAmounts(pool: PoolState, params: { tickLower: number; tickUpper: number; amount: bigint; fixAmountA: boolean; slippageBps?: number }) {
+  const { amount, fixAmountA } = params;
+  const quote = getLiquidityForAmount(pool.sqrtPrice, params.tickLower, params.tickUpper, amount, fixAmountA);
+  const slippage = params.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
+  return fixAmountA
+    ? { amountA: amount, amountB: addSlippage(quote.amountB, slippage) }
+    : { amountA: addSlippage(quote.amountA, slippage), amountB: amount };
+}
