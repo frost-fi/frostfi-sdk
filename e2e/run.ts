@@ -2,7 +2,7 @@
 import { bcs } from '@mysten/sui/bcs';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
-import { Transaction } from '@mysten/sui/transactions';
+import { Transaction, coinWithBalance } from '@mysten/sui/transactions';
 import { normalizeStructTag } from '@mysten/sui/utils';
 import {
   AddLiquidityEventBcs, CreatePoolEventBcs, GlobalConfigBcs, PoolBcs, SwapEventBcs, TICK_SCORE_OFFSET, TickFieldBcs, i128, i32,
@@ -264,6 +264,49 @@ console.log('  -- partners');
   check('a partner route', route.ok, route.status.slice(0, 160));
   const claimed = await send(buildClaimRefFee(sdk.config, { coinType: pool.coinTypeA, partner, partnerCap: env.PARTNER_CAP }));
   check('referral fees can be claimed', claimed.ok && delta(claimed, pool.coinTypeA) > 0n, delta(claimed, pool.coinTypeA));
+}
+
+console.log('  -- permissioned pool creation');
+{
+  // A wallet with no role, like a launchpad's.
+  const outsider = new Ed25519Keypair();
+  const who = outsider.toSuiAddress();
+  const fund = new Transaction();
+  const [gas] = fund.splitCoins(fund.gas, [5_000_000_000n]);
+  fund.transferObjects([gas!, coinWithBalance({ type: GAMMA, balance: 1_000_000_000_000n }), coinWithBalance({ type: ALPHA, balance: 2_000_000_000_000n })], who);
+  check('a wallet with no role is funded', (await send(fund)).ok);
+  const asOutsider = async (tx: Transaction) => {
+    tx.setSender(who);
+    const r = await client.signAndExecuteTransaction({ signer: outsider, transaction: tx, include: { effects: true, objectTypes: true } })
+      .catch((e) => ({ $kind: 'Error' as const, error: String(e) }));
+    if (r.$kind === 'Error') return { ok: false, reason: r.error };
+    const executed = r.Transaction ?? r.FailedTransaction;
+    await client.core.waitForTransaction({ digest: executed!.digest });
+    return { ok: r.$kind === 'Transaction', reason: JSON.stringify(executed!.status), tx: executed! };
+  };
+  const pair = sortCoins(GAMMA, ALPHA);
+  const params = { ...pair, tickSpacing: 2, sqrtPrice: 1n << 64n, tickLower: -6600, tickUpper: 6600, amountA: 1_000_000_000n, amountB: 2_000_000_000n, fixAmountA: true };
+
+  const blocked = await asOutsider(buildCreatePool(sdk.config, params));
+  check('anyone without a cap is refused, with a clear reason', !blocked.ok && decodeError(blocked.reason)?.name === 'EPoolCreationPermissioned', decodeError(blocked.reason)?.message ?? blocked.reason.slice(0, 200));
+
+  const grant = new Transaction();
+  const cap = grant.moveCall({ target: `${sdk.config.clmmPackage}::factory::mint_pool_creator_cap`, arguments: [grant.object(sdk.config.pools), grant.object(sdk.config.globalConfig)] });
+  grant.transferObjects([cap], who);
+  const granted = await send(grant);
+  const creatorCap = created(granted, '::factory::PoolCreatorCap');
+  check('the pool manager grants a creator cap', granted.ok);
+
+  const made = await asOutsider(buildCreatePool(sdk.config, { ...params, poolCreatorCap: creatorCap }));
+  check('its holder creates a pool', made.ok, made.reason.slice(0, 200));
+  const newPool = (made.tx?.effects?.changedObjects ?? []).find((o) => o.idOperation === 'Created' && matches(made.tx?.objectTypes?.[o.objectId], '::pool::Pool<'));
+  check('which anyone can then trade and LP in', !!newPool && (await sdk.getPool(newPool.objectId)).liquidity > 0n);
+
+  const revoke = new Transaction();
+  revoke.moveCall({ target: `${sdk.config.clmmPackage}::factory::revoke_pool_creator_cap`, arguments: [revoke.object(sdk.config.pools), revoke.object(sdk.config.globalConfig), revoke.pure.id(creatorCap)] });
+  check('the pool manager revokes it', (await send(revoke)).ok);
+  const dead = await asOutsider(buildCreatePool(sdk.config, { ...params, tickSpacing: 60, poolCreatorCap: creatorCap }));
+  check('and it can never create again', !dead.ok && decodeError(dead.reason)?.name === 'EPoolCreatorCapRevoked', decodeError(dead.reason)?.message ?? dead.reason.slice(0, 200));
 }
 
 console.log('  -- issuer lock');

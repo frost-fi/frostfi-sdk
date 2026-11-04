@@ -49,6 +49,7 @@ export const ERROR_CODES: Record<string, Record<string, string>> = {
     '913468309285702395': 'EInvalidBytesLength',
     '923702346234613273': 'EInvalidCoinOrder',
     '923692497321135234': 'EInvalidSqrtPrice',
+    '913468309285702411': 'EPermissionlessCreationUnchanged',
     '924369306373425236': 'EPoolAlreadyExists',
     '913468309285702405': 'EPoolCreationAlreadyLocked',
     '913468309285702408': 'EPoolCreationCapAdminOnly',
@@ -57,6 +58,8 @@ export const ERROR_CODES: Record<string, Record<string, string>> = {
     '913468309285702400': 'EPoolCreationCapRequired',
     '913468309285702407': 'EPoolCreationCapRevoked',
     '913468309285702406': 'EPoolCreationNotLocked',
+    '913468309285702409': 'EPoolCreationPermissioned',
+    '913468309285702410': 'EPoolCreatorCapRevoked',
     '923969347438330212': 'ESameCoinTypes',
   },
   lp_burn: {

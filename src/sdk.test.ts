@@ -4,7 +4,7 @@ import { YetiSwapApi } from './api.js';
 import { isCoinOrderValid, sortCoins } from './coins.js';
 import type { YetiSwapConfig } from './config.js';
 import { decodeAbort, decodeError } from './errors.js';
-import { buildCreatePool } from './tx/pool.js';
+import { buildCreatePool, buildCreatePoolAndBurn } from './tx/pool.js';
 import { type Trade, YetiSwapSDK } from './sdk.js';
 import { buildRouteSwap, buildSwap } from './tx/swap.js';
 
@@ -30,6 +30,18 @@ describe('coin order', () => {
 
   it('won\'t build a pool the contract would refuse', () => {
     expect(() => buildCreatePool(config, { coinTypeA: ALPHA, coinTypeB: BETA, tickSpacing: 60, sqrtPrice: 1n, tickLower: 0, tickUpper: 60, amountA: 1n, amountB: 1n, fixAmountA: true })).toThrow(/order/);
+  });
+
+  it('uses the creator entry points when given a PoolCreatorCap', () => {
+    const base = { coinTypeA: BETA, coinTypeB: ALPHA, tickSpacing: 60, sqrtPrice: 1n << 64n, tickLower: -60, tickUpper: 60, amountA: 1n, amountB: 1n, fixAmountA: true };
+    const moveCall = (tx: Transaction) => tx.getData().commands.find((c) => c.MoveCall)!.MoveCall!;
+    expect(targets(buildCreatePool(config, base))).toEqual(['pool_script::create_pool_with_liquidity']);
+    const byCreator = buildCreatePool(config, { ...base, poolCreatorCap: id(11) });
+    expect(targets(byCreator)).toEqual(['pool_script::create_pool_with_liquidity_by_creator']);
+    expect(moveCall(byCreator).arguments).toHaveLength(moveCall(buildCreatePool(config, base)).arguments.length + 1);
+    const burn = { ...base, poolCreationCap: id(12), recipient: id(13) };
+    expect(targets(buildCreatePoolAndBurn(config, burn))).toEqual(['lp_burn::create_pool_and_burn']);
+    expect(targets(buildCreatePoolAndBurn(config, { ...burn, poolCreatorCap: id(11) }))).toEqual(['lp_burn::create_pool_and_burn_by_creator']);
   });
 });
 

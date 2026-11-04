@@ -16,18 +16,25 @@ export interface CreatePoolParams {
   amountA: bigint;
   amountB: bigint;
   fixAmountA: boolean;
+  /**
+   * A PoolCreatorCap you hold. Pool creation is permissioned, so you need one unless creation has been opened
+   * to everyone. Ask the YetiSwap team for one.
+   */
+  poolCreatorCap?: string;
 }
 
-/** Creates a pool with its first position, which is how anyone but a pool manager creates one. */
+/** Creates a pool with its first position. */
 export function buildCreatePool(config: YetiSwapConfig, params: CreatePoolParams, tx = new Transaction()): Transaction {
   const { coinTypeA, coinTypeB } = params;
   if (!isCoinOrderValid(coinTypeA, coinTypeB)) throw new Error('coins are in the wrong order: use sortCoins');
+  const creator = params.poolCreatorCap;
   tx.moveCall({
-    target: `${config.integratePackage}::pool_script::create_pool_with_liquidity`,
+    target: `${config.integratePackage}::pool_script::create_pool_with_liquidity${creator ? '_by_creator' : ''}`,
     typeArguments: [coinTypeA, coinTypeB],
     arguments: [
       tx.object(config.globalConfig),
       tx.object(config.pools),
+      ...(creator ? [tx.object(creator)] : []),
       tx.pure.u32(params.tickSpacing),
       tx.pure.u128(params.sqrtPrice),
       tx.pure.string(params.url ?? ''),
@@ -55,12 +62,14 @@ export interface CreatePoolAndBurnParams extends CreatePoolParams {
 export function buildCreatePoolAndBurn(config: YetiSwapConfig, params: CreatePoolAndBurnParams, tx = new Transaction()): Transaction {
   const { coinTypeA, coinTypeB } = params;
   if (!isCoinOrderValid(coinTypeA, coinTypeB)) throw new Error('coins are in the wrong order: use sortCoins');
+  const creator = params.poolCreatorCap;
   const [burned, leftA, leftB] = tx.moveCall({
-    target: `${config.clmmPackage}::lp_burn::create_pool_and_burn`,
+    target: `${config.clmmPackage}::lp_burn::create_pool_and_burn${creator ? '_by_creator' : ''}`,
     typeArguments: [coinTypeA, coinTypeB],
     arguments: [
       tx.object(config.pools),
       tx.object(config.globalConfig),
+      ...(creator ? [tx.object(creator)] : []),
       tx.object(params.poolCreationCap),
       tx.pure.u32(params.tickSpacing),
       tx.pure.u128(params.sqrtPrice),

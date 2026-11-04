@@ -10,7 +10,7 @@ import {
 } from '@yetiswap/sdk';
 import { CandleChart } from './CandleChart';
 
-interface Local { grpc: string; api: string; walletKey: string; wallet: string; coins: Record<string, string> }
+interface Local { grpc: string; api: string; walletKey: string; wallet: string; coins: Record<string, string>; poolCreatorCap?: string }
 interface Stack { sdk: YetiSwapSDK; client: SuiGrpcClient; keypair: Ed25519Keypair; address: string; local: Local }
 type Status = { kind: 'ok' | 'err' | 'busy'; text: string } | undefined;
 type Send = (build: () => Promise<Transaction> | Transaction, label: string) => Promise<{ digest: string; changes: { coinType: string; amount: string }[] } | undefined>;
@@ -414,7 +414,7 @@ function Launch({ stack, tokens, send }: { stack: Stack; tokens: ApiToken[]; sen
         const sqrtPrice = priceToSqrtPrice(price, tokenA!.decimals ?? 0, tokenB!.decimals ?? 0);
         const amountA = parseAmount(amount, tokenA!.decimals ?? 0);
         const quote = getLiquidityForAmount(sqrtPrice, tickLower, tickUpper, amountA, true);
-        return buildCreatePool(stack.sdk.config, { ...sorted, tickSpacing, sqrtPrice, tickLower, tickUpper, amountA, amountB: addSlippage(quote.amountB, 100), fixAmountA: true });
+        return buildCreatePool(stack.sdk.config, { ...sorted, tickSpacing, sqrtPrice, tickLower, tickUpper, amountA, amountB: addSlippage(quote.amountB, 100), fixAmountA: true, poolCreatorCap: stack.local.poolCreatorCap });
       }, 'Launch')}>Create full-range pool</button>
     </div>
   );
