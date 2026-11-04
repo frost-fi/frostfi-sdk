@@ -45,14 +45,17 @@ collectable with `buildCollectBurned`.
 ## Creating a pool
 
 ```ts
-const { coinTypeA, coinTypeB } = sortCoins(coinX, coinY); // pools take their coins in one order only
+// Pools take their coins in one order only. When sortCoins swaps them, swap the amounts and invert the price.
+const { coinTypeA, coinTypeB, swapped } = sortCoins(coinX, coinY); // X has 9 decimals, Y has 6
 const { tickLower, tickUpper } = fullRangeTicks(FEE_TIERS.volatile.tickSpacing);
 
 buildCreatePool(sdk.config, {
   coinTypeA, coinTypeB, tickLower, tickUpper,
   tickSpacing: FEE_TIERS.volatile.tickSpacing,
-  sqrtPrice: priceToSqrtPrice('0.001', 9, 6),
-  amountA, amountB, fixAmountA: true,
+  sqrtPrice: swapped ? priceToSqrtPrice('1000', 6, 9) : priceToSqrtPrice('0.001', 9, 6), // 0.001 Y per X
+  amountA: swapped ? amountY : amountX,
+  amountB: swapped ? amountX : amountY,
+  fixAmountA: !swapped,
 });
 ```
 
@@ -73,11 +76,6 @@ buildCreatePool(sdk.config, {
 
 ## Maths
 
-Everything in `src/math` mirrors the Move code in BigInt. The constants and error codes are generated from the Move
-sources by `pnpm generate`, so run that after changing them.
-
-## Testing
-
-`pnpm test` runs the unit tests. `backend/e2e/run.py -k sdk` runs the SDK against the real contracts on a local chain:
+Everything in `src/math` mirrors the Move code in BigInt, and is tested against the contracts on a local chain:
 the maths against the contract's own functions, every quote against what executed, all four router shapes both
 ways, and the full position lifecycle.

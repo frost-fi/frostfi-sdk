@@ -321,7 +321,7 @@ function Swap({ stack, tokens, send }: { stack: Stack; tokens: ApiToken[]; send:
         {error ?? (trade && from && to ? `${trade.kind === 'direct' ? 'Direct' : `Via ${tokens.find((t) => sameCoin(t.coin_type, (trade as Extract<Trade, { kind: 'route' }>).coinMiddle))?.symbol}`}: pay ${formatAmount(trade.amountIn, from.decimals ?? 0)} ${from.symbol}, get ${formatAmount(trade.amountOut, to.decimals ?? 0)} ${to.symbol}${trade.kind === 'direct' ? `, fee ${pct(trade.feeRate)}` : ''}` : 'Quoting…')}
       </div>
       <button data-testid="swap-submit" disabled={!trade || !rawAmount} onClick={async () => {
-        const result = await send(() => stack.sdk.buildTrade(trade!, { byAmountIn: !exactOut, amount: rawAmount!, sender: stack.address, slippageBps: bps }), 'Swap');
+        const result = await send(() => stack.sdk.buildTrade(trade!, { sender: stack.address, slippageBps: bps }), 'Swap');
         if (result && from && to) {
           const sum = (coin: string) => result.changes.filter((c) => sameCoin(c.coinType, coin)).reduce((s, c) => s + BigInt(c.amount), 0n);
           setReceipt(`Paid ${formatAmount(-sum(from.coin_type), from.decimals ?? 0)} ${from.symbol}, received ${formatAmount(sum(to.coin_type), to.decimals ?? 0)} ${to.symbol}. Quoted ${formatAmount(trade!.amountIn, from.decimals ?? 0)} and ${formatAmount(trade!.amountOut, to.decimals ?? 0)}.`);

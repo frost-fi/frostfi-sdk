@@ -1,8 +1,8 @@
 import { normalizeStructTag } from '@mysten/sui/utils';
 
-/** The coin type as Move's type_name renders it: no 0x, full-length address. */
+/** The coin type as Move's type_name renders it: full-length addresses with no 0x, type arguments included. */
 function typeNameBytes(coinType: string): Uint8Array {
-  return new TextEncoder().encode(normalizeStructTag(coinType).replace(/^0x/, ''));
+  return new TextEncoder().encode(normalizeStructTag(coinType).replace(/(^|[<,]\s*)0x/g, '$1').replace(/,\s+/g, ','));
 }
 
 /** Pools take their coins in one order only: A's type name must sort above B's (factory::new_pool_key). */
@@ -23,6 +23,11 @@ export function sortCoins(coinX: string, coinY: string): { coinTypeA: string; co
     : { coinTypeA: coinY, coinTypeB: coinX, swapped: true };
 }
 
+/** Whether two spellings name the same coin, like 0x2::sui::SUI and its full-length form. */
 export function sameCoin(x: string, y: string): boolean {
-  return normalizeStructTag(x) === normalizeStructTag(y);
+  try {
+    return normalizeStructTag(x) === normalizeStructTag(y);
+  } catch {
+    return x === y; // not a type at all, e.g. half-typed input
+  }
 }

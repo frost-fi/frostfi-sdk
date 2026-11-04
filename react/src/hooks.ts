@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Page, PoolRef, PoolState, Trade } from '@yetiswap/sdk';
-import { DEFAULT_SLIPPAGE_BPS, buildBurnPosition, decodeError } from '@yetiswap/sdk';
+import { DEFAULT_SLIPPAGE_BPS, buildBurnPosition, decodeError, sameCoin } from '@yetiswap/sdk';
 import type { Transaction } from '@mysten/sui/transactions';
 import { useEffect, useState } from 'react';
 import { ROOT_KEY, queries } from './queries.js';
@@ -133,7 +133,7 @@ export interface TradeParams {
 export function useTrade({ coinIn, coinOut, amount, byAmountIn = true }: TradeParams) {
   const { sdk } = useYetiSwap();
   const settled = useDebounced(amount);
-  const ready = !!coinIn && !!coinOut && coinIn !== coinOut && !!settled && settled > 0n;
+  const ready = !!coinIn && !!coinOut && !sameCoin(coinIn, coinOut) && !!settled && settled > 0n;
   return useQuery({
     // A bigint can't go in a query key: keys are hashed as JSON.
     queryKey: [ROOT_KEY, 'chain', 'trade', coinIn, coinOut, settled?.toString(), byAmountIn],
@@ -170,7 +170,12 @@ export function useTransaction() {
       if (!execute) throw new TransactionError('Connect a wallet first.');
       try {
         const { digest } = await execute(await build());
-        await sdk.client.core.waitForTransaction({ digest });
+        const result = await sdk.client.core.waitForTransaction({ digest });
+        // A transaction can land and still abort, which costs gas but changes nothing.
+        if (result.FailedTransaction) {
+          const { error } = result.FailedTransaction.status;
+          throw new Error(error ? JSON.stringify(error) : 'the transaction failed');
+        }
         return digest;
       } catch (error) {
         const text = error instanceof Error ? error.message : String(error);
@@ -188,7 +193,8 @@ export function useTransaction() {
 
 export interface SwapRequest {
   trade: Trade;
-  amount: bigint;
+  /** Defaults to the trade's own; must match it if given. */
+  amount?: bigint;
   byAmountIn?: boolean;
   slippageBps?: number;
   partner?: string;
@@ -199,8 +205,8 @@ export function useSwap() {
   const transaction = useTransaction();
   return {
     ...transaction,
-    swap: ({ trade, amount, byAmountIn = true, slippageBps = DEFAULT_SLIPPAGE_BPS, partner }: SwapRequest) => {
-      if (!account) throw new TransactionError('Connect a wallet first.');
+    swap: ({ trade, amount, byAmountIn, slippageBps = DEFAULT_SLIPPAGE_BPS, partner }: SwapRequest) => {
+      if (!account) return Promise.reject(new TransactionError('Connect a wallet first.'));
       return transaction.mutateAsync(() => sdk.buildTrade(trade, { byAmountIn, amount, sender: account, slippageBps, partner }));
     },
   };

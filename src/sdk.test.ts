@@ -5,6 +5,7 @@ import { isCoinOrderValid, sortCoins } from './coins.js';
 import type { YetiSwapConfig } from './config.js';
 import { decodeAbort, decodeError } from './errors.js';
 import { buildCreatePool } from './tx/pool.js';
+import { type Trade, YetiSwapSDK } from './sdk.js';
 import { buildRouteSwap, buildSwap } from './tx/swap.js';
 
 const ALPHA = '0xaa::alpha::ALPHA';
@@ -54,6 +55,29 @@ describe('swap transactions', () => {
     expect(route([GAMMA, ALPHA], [GAMMA, BETA], ALPHA, GAMMA, BETA)).toContain('router::swap_ba_bc');
     expect(route([BETA, ALPHA], [GAMMA, BETA], ALPHA, BETA, GAMMA)).toContain('router::swap_ba_cb');
     expect(route([GAMMA, BETA], [BETA, ALPHA], GAMMA, BETA, ALPHA, id(10))).toContain('router_with_partner::swap_ab_bc_with_partner');
+  });
+});
+
+describe('trades', () => {
+  const sdk = new YetiSwapSDK({ client: {} as never, config });
+  const pool = { id: id(7), coinTypeA: BETA, coinTypeB: ALPHA };
+  const quote = { pool, a2b: true, byAmountIn: false, amountIn: 1_010n, amountOut: 1_000n, feeAmount: 3n, feeRate: 2500, afterSqrtPrice: 1n, isExceed: false };
+  const trade: Trade = { kind: 'direct', byAmountIn: false, amount: 1_000n, quote, amountIn: 1_010n, amountOut: 1_000n, feeRate: 2500 };
+
+  it('builds a trade the way it was quoted', () => {
+    expect(targets(sdk.buildTrade(trade, { sender: id(9) }))).toEqual(['pool_script::swap_a2b']);
+    expect(() => sdk.buildTrade(trade, { sender: id(9), byAmountIn: true, amount: 1_000n })).toThrow(/match/);
+    expect(() => sdk.buildTrade(trade, { sender: id(9), byAmountIn: false, amount: 999n })).toThrow(/match/);
+  });
+
+  it('won\'t trade a coin for itself, however it is written', async () => {
+    await expect(sdk.bestTrade({ coinIn: '0x2::sui::SUI', coinOut: `${id(2)}::sui::SUI`, amount: 1n, byAmountIn: true, pools: [] })).rejects.toThrow(/same coin/);
+  });
+
+  it('orders generic coins by the names Move gives them', () => {
+    const wrapped = (inner: string) => `0xaa::w::W<${inner}, 0x2::sui::SUI>`;
+    expect(isCoinOrderValid(wrapped(BETA), wrapped(ALPHA))).toBe(true);
+    expect(isCoinOrderValid(wrapped(ALPHA), wrapped(BETA))).toBe(false);
   });
 });
 

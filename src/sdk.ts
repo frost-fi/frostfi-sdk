@@ -9,12 +9,28 @@ import { buildAddLiquidity, buildClosePosition, buildCollect, buildOpenPosition,
 import { buildRouteSwap, buildSwap } from './tx/swap.js';
 import type { PoolRef, PoolState } from './types.js';
 
-export type Trade =
+/** A quote, and the request it answers: `amount` is the input when `byAmountIn`, else the output. */
+export type Trade = { byAmountIn: boolean; amount: bigint } & (
   | { kind: 'direct'; quote: SwapQuote; amountIn: bigint; amountOut: bigint; feeRate: number }
-  | { kind: 'route'; first: PoolRef; second: PoolRef; coinIn: string; coinMiddle: string; coinOut: string; quote: RouteQuote; amountIn: bigint; amountOut: bigint };
+  | { kind: 'route'; first: PoolRef; second: PoolRef; coinIn: string; coinMiddle: string; coinOut: string; quote: RouteQuote; amountIn: bigint; amountOut: bigint }
+);
 
 /** The default if a caller doesn't choose: 0.5%. */
 export const DEFAULT_SLIPPAGE_BPS = 50;
+
+/** The two coin types of a `Pool<A, B>` type, which may themselves be generic. */
+function poolCoinTypes(type: string): [string, string] | undefined {
+  const start = type.indexOf('::pool::Pool<');
+  if (start < 0 || !type.endsWith('>')) return undefined;
+  const inner = type.slice(start + '::pool::Pool<'.length, -1);
+  let depth = 0;
+  for (let i = 0; i < inner.length; i++) {
+    if (inner[i] === '<') depth++;
+    else if (inner[i] === '>') depth--;
+    else if (inner[i] === ',' && depth === 0) return [inner.slice(0, i).trim(), inner.slice(i + 1).trim()];
+  }
+  return undefined;
+}
 
 function bits(value: unknown): number {
   return Number((value as { bits: number | string }).bits) | 0;
@@ -42,12 +58,12 @@ export class YetiSwapSDK {
   async getPool(id: string): Promise<PoolState> {
     const { object } = await this.client.core.getObject({ objectId: id, include: { json: true } });
     const fields = object.json as Record<string, unknown>;
-    const match = /::pool::Pool<(.+),\s*(.+)>$/.exec(object.type);
-    if (!match) throw new Error(`${id} is not a pool`);
+    const coins = poolCoinTypes(object.type);
+    if (!coins) throw new Error(`${id} is not a pool`);
     return {
       id,
-      coinTypeA: match[1]!,
-      coinTypeB: match[2]!,
+      coinTypeA: coins[0],
+      coinTypeB: coins[1],
       sqrtPrice: BigInt(fields.current_sqrt_price as string),
       feeRate: Number(fields.fee_rate),
       tickSpacing: Number(fields.tick_spacing),
@@ -70,6 +86,7 @@ export class YetiSwapSDK {
   /** Finds the best way from one coin to another: every direct pool and every two-hop path. */
   async bestTrade(params: { coinIn: string; coinOut: string; amount: bigint; byAmountIn: boolean; pools?: PoolRef[] }): Promise<Trade | undefined> {
     const { coinIn, coinOut, amount, byAmountIn } = params;
+    if (sameCoin(coinIn, coinOut)) throw new Error('coinIn and coinOut are the same coin');
     const pools = params.pools ?? (await this.listPoolRefs());
     const has = (pool: PoolRef, coin: string) => sameCoin(pool.coinTypeA, coin) || sameCoin(pool.coinTypeB, coin);
     const other = (pool: PoolRef, coin: string) => (sameCoin(pool.coinTypeA, coin) ? pool.coinTypeB : pool.coinTypeA);
@@ -79,7 +96,7 @@ export class YetiSwapSDK {
       if (has(pool, coinIn) && has(pool, coinOut)) {
         attempts.push(
           this.quoteSwap({ pool, a2b: sameCoin(pool.coinTypeA, coinIn), byAmountIn, amount })
-            .then((quote): Trade => ({ kind: 'direct', quote, amountIn: quote.amountIn, amountOut: quote.amountOut, feeRate: quote.feeRate }))
+            .then((quote): Trade => ({ kind: 'direct', byAmountIn, amount, quote, amountIn: quote.amountIn, amountOut: quote.amountOut, feeRate: quote.feeRate }))
             .catch(() => undefined),
         );
       }
@@ -98,7 +115,7 @@ export class YetiSwapSDK {
             byAmountIn,
             amount,
           })
-            .then((quote): Trade => ({ kind: 'route', first, second, coinIn, coinMiddle, coinOut, quote, amountIn: quote.amountIn, amountOut: quote.amountOut }))
+            .then((quote): Trade => ({ kind: 'route', byAmountIn, amount, first, second, coinIn, coinMiddle, coinOut, quote, amountIn: quote.amountIn, amountOut: quote.amountOut }))
             .catch(() => undefined),
         );
       }
@@ -117,9 +134,13 @@ export class YetiSwapSDK {
     return pools.filter((p) => !p.paused).map((p) => ({ id: p.id, coinTypeA: p.token_a.coin_type, coinTypeB: p.token_b.coin_type }));
   }
 
-  /** Builds a quoted trade with a slippage limit. */
-  buildTrade(trade: Trade, options: { byAmountIn: boolean; amount: bigint; sender: string; slippageBps?: number; partner?: string }, tx = new Transaction()): Transaction {
-    const { byAmountIn, amount, sender, partner } = options;
+  /** Builds a quoted trade with a slippage limit. `byAmountIn` and `amount` come from the trade, and must match it if given. */
+  buildTrade(trade: Trade, options: { byAmountIn?: boolean; amount?: bigint; sender: string; slippageBps?: number; partner?: string }, tx = new Transaction()): Transaction {
+    const { byAmountIn, amount } = trade;
+    const { sender, partner } = options;
+    if ((options.byAmountIn ?? byAmountIn) !== byAmountIn || (options.amount ?? amount) !== amount) {
+      throw new Error('byAmountIn and amount must match the quoted trade');
+    }
     const slippage = options.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
     const amountLimit = byAmountIn ? subSlippage(trade.amountOut, slippage) : addSlippage(trade.amountIn, slippage);
     if (trade.kind === 'direct') {
