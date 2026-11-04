@@ -1,4 +1,5 @@
 export * from './api.js';
+export * from './bcs.js';
 export * from './coins.js';
 export * from './config.js';
 export * from './errors.js';

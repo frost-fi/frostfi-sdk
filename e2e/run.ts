@@ -5,6 +5,7 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { normalizeStructTag } from '@mysten/sui/utils';
 import {
+  AddLiquidityEventBcs, CreatePoolEventBcs, GlobalConfigBcs, PoolBcs, SwapEventBcs, TICK_SCORE_OFFSET, TickFieldBcs, i128, i32,
   FEE_TIERS, YetiSwapApi, YetiSwapSDK, addSlippage, buildBurnPosition, buildClaimRefFee, buildCollectBurned, buildCreatePool,
   buildCreatePoolAndBurn, buildMintPoolCreationCap, buildRouteSwap, buildSwap, decodeError,
   fullRangeTicks, getAmountsForLiquidity, getLiquidityForAmount, isCoinOrderValid, priceToSqrtPrice, sortCoins, sqrtPriceToPrice,
@@ -283,6 +284,55 @@ console.log('  -- issuer lock');
   }));
   check('the cap holder creates the pool and burns in one transaction', launched.ok, launched.status.slice(0, 160));
   check('leaving a burned position and no plain one', !!created(launched, '::lp_burn::BurnedPosition') && !(launched.tx.effects?.changedObjects ?? []).some((o) => o.idOperation === 'Created' && matches(launched.tx.objectTypes?.[o.objectId], '::position::Position')));
+}
+
+console.log('  -- decoding chain data, as an indexer would');
+{
+  const clmm = sdk.config.clmmPackage;
+  const read = async (id: string) => (await client.core.getObject({ objectId: id, include: { content: true } })).object.content;
+  const raw = PoolBcs.parse(await read(env.POOL1));
+  const live = await sdk.getPool(env.POOL1);
+  check('a pool decodes from its bytes', BigInt(raw.current_sqrt_price) === live.sqrtPrice && BigInt(raw.liquidity) === live.liquidity
+    && i32(raw.current_tick_index) === live.currentTick && Number(raw.fee_rate) === live.feeRate && raw.tick_spacing === live.tickSpacing
+    && BigInt(raw.coin_a.value) === live.reserveA && BigInt(raw.coin_b.value) === live.reserveB && raw.is_pause === live.paused);
+
+  const ticks: (typeof TickFieldBcs.$inferType)[] = [];
+  let cursor: string | null = null;
+  do {
+    const page = await client.core.listDynamicFields({ parentId: raw.tick_manager.ticks.id, cursor });
+    const { objects } = await client.core.getObjects({ objectIds: page.dynamicFields.map((f) => f.fieldId), include: { content: true } });
+    for (const o of objects) if (!(o instanceof Error)) ticks.push(TickFieldBcs.parse(o.content));
+    cursor = page.hasNextPage ? page.cursor : null;
+  } while (cursor);
+  check('every tick decodes, keyed by its score', ticks.length === Number(raw.tick_manager.ticks.size) && ticks.length > 0
+    && ticks.every((t) => Number(t.name) === i32(t.value.value.index) + TICK_SCORE_OFFSET), ticks.length);
+  const net = ticks.map((t) => ({ index: i32(t.value.value.index), net: i128(t.value.value.liquidity_net) }));
+  const active = net.filter((t) => t.index <= live.currentTick).reduce((sum, t) => sum + t.net, 0n);
+  check('liquidity rebuilt from the ticks equals the pool\'s', active === live.liquidity && net.reduce((s, t) => s + t.net, 0n) === 0n, `${active} vs ${live.liquidity}`);
+
+  const config = GlobalConfigBcs.parse(await read(sdk.config.globalConfig));
+  check('the global config decodes', config.protocol_fee_rate === '2000' && config.package_version === '1' && !config.is_emergency_paused
+    && config.fee_tiers.contents.some((t) => t.key === 60 && t.value.fee_rate === '2500'));
+
+  const swap = await send(buildSwap(sdk.config, { pool: live, a2b: true, byAmountIn: true, amount: 777_777n, amountLimit: 1n }));
+  const events = swap.tx.events ?? [];
+  const swapEvent = events.find((e) => e.eventType === `${clmm}::pool::SwapEvent`);
+  const decoded = swapEvent && SwapEventBcs.parse(swapEvent.bcs);
+  const after = await sdk.getPool(env.POOL1);
+  check('a swap event decodes, and its amounts are what moved', !!decoded && decoded.pool === live.id && decoded.atob
+    && BigInt(decoded.amount_in) === -delta(swap, live.coinTypeA) && BigInt(decoded.amount_out) === delta(swap, live.coinTypeB)
+    && BigInt(decoded.after_sqrt_price) === after.sqrtPrice && BigInt(decoded.vault_a_amount) === after.reserveA
+    && decoded.partner === '0x' + '0'.repeat(64), decoded?.amount_in);
+
+  const creation = launch.tx.events ?? [];
+  const createEvent = creation.find((e) => e.eventType === `${clmm}::factory::CreatePoolEvent`);
+  const pool = createEvent && CreatePoolEventBcs.parse(createEvent.bcs);
+  check('a pool creation decodes', !!pool && pool.pool_id === poolGA.id && pool.tick_spacing === FEE_TIERS.volatile.tickSpacing
+    && normalizeStructTag(pool.coin_type_a) === normalizeStructTag(poolGA.coinTypeA) && !pool.coin_type_a.startsWith('0x'), pool?.coin_type_a);
+  const addEvent = creation.find((e) => e.eventType === `${clmm}::pool::AddLiquidityEvent`);
+  const add = addEvent && AddLiquidityEventBcs.parse(addEvent.bcs);
+  check('the first liquidity decodes', !!add && add.pool === poolGA.id && i32(add.tick_lower) === tickLower && i32(add.tick_upper) === tickUpper
+    && BigInt(add.liquidity) === poolGA.liquidity && BigInt(add.amount_a) === poolGA.reserveA);
 }
 
 console.log('  -- backend client');
