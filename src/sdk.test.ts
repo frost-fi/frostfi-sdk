@@ -5,7 +5,9 @@ import { isCoinOrderValid, sortCoins } from './coins.js';
 import type { YetiSwapConfig } from './config.js';
 import { decodeAbort, decodeError } from './errors.js';
 import { buildCreatePool, buildCreatePoolAndBurn } from './tx/pool.js';
-import { type Trade, YetiSwapSDK } from './sdk.js';
+import { type Trade, YetiSwapSDK, liquidityLimits } from './sdk.js';
+import { getAmountsForLiquidity } from './math/liquidity.js';
+import { tickToSqrtPrice } from './math/tick.js';
 import { buildRouteSwap, buildSwap } from './tx/swap.js';
 
 const ALPHA = '0xaa::alpha::ALPHA';
@@ -90,6 +92,35 @@ describe('trades', () => {
     const wrapped = (inner: string) => `0xaa::w::W<${inner}, 0x2::sui::SUI>`;
     expect(isCoinOrderValid(wrapped(BETA), wrapped(ALPHA))).toBe(true);
     expect(isCoinOrderValid(wrapped(ALPHA), wrapped(BETA))).toBe(false);
+  });
+});
+
+describe('adding liquidity', () => {
+  const sdk = new YetiSwapSDK({ client: {} as never, config });
+  const range = { tickLower: -6000, tickUpper: 6000 };
+  const pool = { id: id(7), coinTypeA: BETA, coinTypeB: ALPHA, sqrtPrice: 1n << 64n, feeRate: 2500, tickSpacing: 60, liquidity: 0n, reserveA: 0n, reserveB: 0n, paused: false, currentTick: 0 };
+  const fits = (limits: ReturnType<typeof liquidityLimits>, tick: number) => {
+    const need = getAmountsForLiquidity(tickToSqrtPrice(tick), range.tickLower, range.tickUpper, limits.liquidity, true);
+    return need.amountA <= limits.maxAmountA && need.amountB <= limits.maxAmountB;
+  };
+
+  it('uses the fixed-liquidity entries, which check both coins', () => {
+    const params = { ...range, amount: 1_000_000_000n, fixAmountA: true };
+    expect(targets(sdk.buildOpenPosition(pool, params))).toEqual(['pool_script::open_position_with_liquidity']);
+    expect(targets(sdk.buildAddLiquidity(pool, { ...params, position: id(8) }))).toEqual(['pool_script::add_liquidity']);
+  });
+
+  it('rejects a price move either way beyond the slippage', () => {
+    for (const fixAmountA of [true, false]) {
+      const limits = liquidityLimits(pool, { ...range, amount: 1_000_000_000n, fixAmountA, slippageBps: 50 });
+      expect(limits[fixAmountA ? 'maxAmountA' : 'maxAmountB']).toBe(1_000_000_000n);
+      expect(fits(limits, 0)).toBe(true);
+      expect(fits(limits, 5)).toBe(true);
+      expect(fits(limits, -5)).toBe(true);
+      // About 2% either way: the fixed-coin path used to let the downward move through.
+      expect(fits(limits, 200)).toBe(false);
+      expect(fits(limits, -200)).toBe(false);
+    }
   });
 });
 

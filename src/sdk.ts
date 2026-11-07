@@ -5,7 +5,7 @@ import { sameCoin } from './coins.js';
 import type { YetiSwapConfig } from './config.js';
 import { addSlippage, getAmountsForLiquidity, getLiquidityForAmount, subSlippage } from './math/liquidity.js';
 import { type PendingRewards, type RouteQuote, type SwapQuote, getPendingRewards, quoteRoute, quoteSwap } from './quote.js';
-import { buildAddLiquidity, buildClosePosition, buildCollect, buildOpenPosition, buildRemoveLiquidity } from './tx/liquidity.js';
+import { buildAddLiquidityWithLiquidity, buildClosePosition, buildCollect, buildOpenPositionWithLiquidity, buildRemoveLiquidity } from './tx/liquidity.js';
 import { buildRouteSwap, buildSwap } from './tx/swap.js';
 import type { PoolRef, PoolState } from './types.js';
 
@@ -149,23 +149,26 @@ export class YetiSwapSDK {
     return buildRouteSwap(this.config, { ...trade, byAmountIn, amount, amountLimit, partner, recipient: sender }, tx);
   }
 
-  /** Opens a position sized from one coin, allowing the other to move by the slippage. */
+  /**
+   * Opens a position sized from one coin. The price may move by about the slippage either way before the call
+   * aborts, so a sandwich can't push the deposit to a worse price. To leave that room, the fixed coin goes in at up
+   * to `amount` and about `amount` less the slippage at an unchanged price; unused coin comes back.
+   */
   buildOpenPosition(
     pool: PoolState,
     params: { tickLower: number; tickUpper: number; amount: bigint; fixAmountA: boolean; slippageBps?: number },
     tx = new Transaction(),
   ): Transaction {
-    const { amountA, amountB } = fixedAmounts(pool, params);
-    return buildOpenPosition(this.config, { pool, tickLower: params.tickLower, tickUpper: params.tickUpper, amountA, amountB, fixAmountA: params.fixAmountA }, tx);
+    return buildOpenPositionWithLiquidity(this.config, { pool, tickLower: params.tickLower, tickUpper: params.tickUpper, ...liquidityLimits(pool, params) }, tx);
   }
 
+  /** Adds to a position sized from one coin, with the same two-sided price bound as `buildOpenPosition`. */
   buildAddLiquidity(
     pool: PoolState,
     params: { position: string; tickLower: number; tickUpper: number; amount: bigint; fixAmountA: boolean; slippageBps?: number },
     tx = new Transaction(),
   ): Transaction {
-    const { amountA, amountB } = fixedAmounts(pool, params);
-    return buildAddLiquidity(this.config, { pool, position: params.position, amountA, amountB, fixAmountA: params.fixAmountA }, tx);
+    return buildAddLiquidityWithLiquidity(this.config, { pool, position: params.position, ...liquidityLimits(pool, params) }, tx);
   }
 
   /** Removes liquidity, setting the minimums from the live price and the slippage. */
@@ -198,11 +201,20 @@ function isExceeded(trade: Trade): boolean {
   return trade.quote.isExceed;
 }
 
-function fixedAmounts(pool: PoolState, params: { tickLower: number; tickUpper: number; amount: bigint; fixAmountA: boolean; slippageBps?: number }) {
+/**
+ * Liquidity for the fixed coin less the slippage, with the fixed coin capped at `amount` and the other at its quote
+ * plus the slippage. With liquidity fixed, a price move either way raises one coin's need, so both caps bound it.
+ */
+export function liquidityLimits(
+  pool: PoolState,
+  params: { tickLower: number; tickUpper: number; amount: bigint; fixAmountA: boolean; slippageBps?: number },
+): { liquidity: bigint; maxAmountA: bigint; maxAmountB: bigint } {
   const { amount, fixAmountA } = params;
-  const quote = getLiquidityForAmount(pool.sqrtPrice, params.tickLower, params.tickUpper, amount, fixAmountA);
   const slippage = params.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
+  const quote = getLiquidityForAmount(pool.sqrtPrice, params.tickLower, params.tickUpper, amount, fixAmountA);
+  const liquidity = (quote.liquidity * BigInt(10_000 - slippage)) / 10_000n;
+  if (liquidity === 0n) throw new RangeError('amount is too small for this range and slippage');
   return fixAmountA
-    ? { amountA: amount, amountB: addSlippage(quote.amountB, slippage) }
-    : { amountA: addSlippage(quote.amountA, slippage), amountB: amount };
+    ? { liquidity, maxAmountA: amount, maxAmountB: addSlippage(quote.amountB, slippage) }
+    : { liquidity, maxAmountA: addSlippage(quote.amountA, slippage), maxAmountB: amount };
 }

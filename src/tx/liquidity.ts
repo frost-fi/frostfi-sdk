@@ -17,7 +17,11 @@ export interface OpenPositionParams {
   fixAmountA: boolean;
 }
 
-/** Opens a position sized from one coin. Unused coin comes back to the sender. */
+/**
+ * Opens a position sized from one coin. Unused coin comes back to the sender. Only the other coin's maximum is
+ * checked, so a price move that lowers it is never rejected. For a deposit that can be front-run, prefer
+ * `buildOpenPositionWithLiquidity`, which bounds a move either way.
+ */
 export function buildOpenPosition(config: YetiSwapConfig, params: OpenPositionParams, tx = new Transaction()): Transaction {
   const { pool, amountA, amountB } = params;
   tx.moveCall({
@@ -61,6 +65,64 @@ export function buildAddLiquidity(config: YetiSwapConfig, params: AddLiquidityPa
       tx.pure.u64(amountA),
       tx.pure.u64(amountB),
       tx.pure.bool(params.fixAmountA),
+      tx.object(CLOCK),
+    ],
+  });
+  return tx;
+}
+
+export interface LiquidityLimits {
+  liquidity: bigint;
+  /** The most of each coin the call may take. With liquidity fixed, a price move either way raises one of them. */
+  maxAmountA: bigint;
+  maxAmountB: bigint;
+}
+
+/** Opens a position with a fixed liquidity, spending at most the two maximums. Unused coin comes back to the sender. */
+export function buildOpenPositionWithLiquidity(
+  config: YetiSwapConfig,
+  params: LiquidityLimits & { pool: PoolRef; tickLower: number; tickUpper: number },
+  tx = new Transaction(),
+): Transaction {
+  const { pool, maxAmountA, maxAmountB } = params;
+  tx.moveCall({
+    target: target(config, 'pool_script', 'open_position_with_liquidity'),
+    typeArguments: types(pool),
+    arguments: [
+      tx.object(config.globalConfig),
+      tx.object(pool.id),
+      tx.pure.u32(tickToU32(params.tickLower)),
+      tx.pure.u32(tickToU32(params.tickUpper)),
+      tx.add(coinIn(pool.coinTypeA, maxAmountA)),
+      tx.add(coinIn(pool.coinTypeB, maxAmountB)),
+      tx.pure.u64(maxAmountA),
+      tx.pure.u64(maxAmountB),
+      tx.pure.u128(params.liquidity),
+      tx.object(CLOCK),
+    ],
+  });
+  return tx;
+}
+
+/** Adds a fixed liquidity to a position, spending at most the two maximums. */
+export function buildAddLiquidityWithLiquidity(
+  config: YetiSwapConfig,
+  params: LiquidityLimits & { pool: PoolRef; position: string },
+  tx = new Transaction(),
+): Transaction {
+  const { pool, maxAmountA, maxAmountB } = params;
+  tx.moveCall({
+    target: target(config, 'pool_script', 'add_liquidity'),
+    typeArguments: types(pool),
+    arguments: [
+      tx.object(config.globalConfig),
+      tx.object(pool.id),
+      tx.object(params.position),
+      tx.add(coinIn(pool.coinTypeA, maxAmountA)),
+      tx.add(coinIn(pool.coinTypeB, maxAmountB)),
+      tx.pure.u64(maxAmountA),
+      tx.pure.u64(maxAmountB),
+      tx.pure.u128(params.liquidity),
       tx.object(CLOCK),
     ],
   });
