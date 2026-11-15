@@ -29,7 +29,7 @@ export function AreaChart({
     <div className="mini-chart">
       <div className="mini-chart-read">
         {label && <span className="label">{label}</span>}
-        <span className="mono" style={{ fontSize: 26, fontWeight: 800 }}>{shown ? format(shown.v) : '—'}</span>
+        <span className="mono" style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.02em' }}>{shown ? format(shown.v) : '—'}</span>
         <span className="mute mono" style={{ fontSize: 12 }}>
           {shown ? new Date(shown.t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}
         </span>
@@ -50,7 +50,7 @@ export function AreaChart({
       >
         <defs>
           <linearGradient id={`g${id}`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor={color} stopOpacity="0.28" />
+            <stop offset="0" stopColor={color} stopOpacity="0.32" />
             <stop offset="1" stopColor={color} stopOpacity="0" />
           </linearGradient>
         </defs>

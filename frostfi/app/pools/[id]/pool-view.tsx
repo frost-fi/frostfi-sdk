@@ -26,7 +26,7 @@ function Reserves({ pool }: { pool: ApiPool }) {
       </div>
       {[
         { t: pool.token_a, n: a, v: va, c: 'var(--ice)' },
-        { t: pool.token_b, n: b, v: vb, c: 'var(--warm)' },
+        { t: pool.token_b, n: b, v: vb, c: '#7b6cff' },
       ].map(({ t, n, v, c }) => (
         <div key={t.coin_type} className="reserve-row">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>

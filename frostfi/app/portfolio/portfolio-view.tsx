@@ -193,10 +193,10 @@ export function PortfolioView() {
     return (
       <main className="page page-narrow">
         <div className="card connect-hero">
-          <img src="/brand/yeti-phone.webp" alt="" />
+          <span className="connect-icon"><Wallet size={26} /></span>
           <h2>Your positions, all in one place</h2>
           <p>Connect a wallet to see your liquidity, unclaimed fees, balances and trades.</p>
-          <button className="btn btn-ice btn-big" onClick={openConnect}>
+          <button className="btn btn-ice btn-lg connect-cta" onClick={openConnect}>
             <Wallet size={18} /> Connect wallet
           </button>
         </div>
@@ -210,7 +210,7 @@ export function PortfolioView() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <Avatar address={account} size={44} />
           <div>
-            <h1 className="inked">Portfolio</h1>
+            <h1>Portfolio</h1>
             <p className="addr" style={{ marginTop: 4 }}>{short(account, 8, 6)}</p>
           </div>
         </div>
@@ -241,7 +241,6 @@ export function PortfolioView() {
           })}
           {positions.data && live.length === 0 && (
             <div className="card empty" style={{ gridColumn: '1 / -1' }}>
-              <img src="/brand/lofi-head.webp" alt="" />
               <h3>No positions yet</h3>
               <p>Pick a pool, choose a price range and start earning a share of every trade through it.</p>
               <Link href="/pools" className="btn btn-ice">Browse pools</Link>

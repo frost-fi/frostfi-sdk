@@ -40,3 +40,14 @@ export const SwapIcon = (p: P) => <Icon {...p}><path d="M4 8h13l-4-4M20 16H7l4 4
 export const Drop = (p: P) => <Icon {...p}><path d="M12 3.5s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 10.5 12 3.5 12 3.5z" /></Icon>;
 export const Folder = (p: P) => <Icon {...p}><rect x="3.5" y="5" width="17" height="14" rx="3" /><path d="M3.5 10h17" /></Icon>;
 export const Home = (p: P) => <Icon {...p}><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" /></Icon>;
+export const Paw = (p: P) => (
+  <Icon {...p} fill="currentColor" stroke="none">
+    <ellipse cx="12" cy="16" rx="4.6" ry="3.8" />
+    <ellipse cx="5.6" cy="10.6" rx="1.9" ry="2.4" />
+    <ellipse cx="9.4" cy="6.6" rx="1.9" ry="2.5" />
+    <ellipse cx="14.6" cy="6.6" rx="1.9" ry="2.5" />
+    <ellipse cx="18.4" cy="10.6" rx="1.9" ry="2.4" />
+  </Icon>
+);
+export const Layers = (p: P) => <Icon {...p}><path d="m12 4 8.5 4.5L12 13 3.5 8.5z" /><path d="m3.5 12.5 8.5 4.5 8.5-4.5M3.5 16.5 12 21l8.5-4.5" /></Icon>;
+export const Shield = (p: P) => <Icon {...p}><path d="M12 3.5 19 6v5.5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z" /><path d="m9 12 2.2 2.2L15.5 10" /></Icon>;

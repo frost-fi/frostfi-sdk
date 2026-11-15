@@ -45,10 +45,9 @@ export function PoolsView() {
     <main className="page">
       <div className="page-head">
         <div>
-          <h1 className="inked">Pools</h1>
+          <h1>Pools</h1>
           <p>Provide liquidity in a price range and earn a share of every trade through it.</p>
         </div>
-        <img className="page-art" src="/brand/yeti-car.webp" alt="" />
       </div>
 
       <div className="stat-strip">

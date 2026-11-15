@@ -3,10 +3,7 @@
 import { useState } from 'react';
 
 // Each coin without an icon gets a stable tint from its type, so the same coin always looks the same.
-const TINTS = ['#bcd0ff', '#ffd59e', '#b9f0d6', '#ffc2cb', '#d9ccff', '#ffe59a', '#a9dcff', '#cdeeb0'];
-
-// Lofi's own coin wears Lofi's face.
-const LOFI_ICON = '/brand/lofi-head.webp';
+const TINTS = ['#2b3a67', '#4a3420', '#1d4436', '#4b2733', '#36295a', '#4a4120', '#1f3d55', '#2f4422'];
 
 function tint(key: string): string {
   let h = 0;
@@ -16,8 +13,8 @@ function tint(key: string): string {
 
 export function TokenIcon({ symbol, icon, coinType, size = 28 }: { symbol: string; icon?: string; coinType?: string; size?: number }) {
   const [broken, setBroken] = useState(false);
-  const src = symbol?.toUpperCase() === 'LOFI' && (!icon || broken) ? LOFI_ICON : icon;
-  const show = src && (src === LOFI_ICON || !broken);
+  const src = icon;
+  const show = !!src && !broken;
   return (
     <span className={`tok${show ? ' has-img' : ''}`} style={{ width: size, height: size, background: show ? undefined : tint(coinType ?? symbol), fontSize: Math.round(size * 0.42) }}>
       {show ? <img src={src} alt="" onError={() => setBroken(true)} /> : (symbol || '?').slice(0, 1).toUpperCase()}
