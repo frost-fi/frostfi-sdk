@@ -112,7 +112,6 @@ function Hero() {
         <div><span>Live fee</span><b style={{ color: r && r.heat > 0.45 ? 'var(--warn)' : 'var(--ice)' }}>{r ? `${(r.fee * 100).toFixed(2)}%` : '—'}</b></div>
         <div><span>LP range</span><b className={r?.inRange === false ? 'warn' : 'up'}>{r ? (r.inRange ? 'In range' : 'Rebalance') : '—'}</b></div>
       </div>
-      <div className="hero-hint mono" aria-hidden="true">Move your cursor to move the price</div>
     </section>
   );
 }

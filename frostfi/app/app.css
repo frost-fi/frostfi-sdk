@@ -41,17 +41,13 @@
 .hero-readout span { color: var(--mute); }
 .hero-readout b { font-weight: 500; font-size: 13px; }
 .hero-readout .warn { color: var(--warn); }
-.hero-hint { position: absolute; z-index: 2; left: 28px; bottom: 40%; font-size: 11px; letter-spacing: 0.04em; color: var(--mute); animation: fade-up 1s var(--ease) both 1.6s; }
-.hero-hint::before { content: ''; display: inline-block; width: 18px; height: 1px; margin-right: 10px; vertical-align: middle; background: var(--sui); }
-@media (max-width: 1100px) { .hero-readout, .hero-hint { bottom: 36%; } }
-@media (max-width: 760px) {
+@media (max-width: 1100px) { .hero-readout, @media (max-width: 760px) {
   .hero { height: 96dvh; }
   .hero-inner { padding-top: calc(var(--header) + 6vh); }
   .hero-cta { flex-direction: column; align-items: stretch; width: 100%; max-width: 320px; }
   .hero-readout { right: 12px; left: 12px; width: auto; bottom: 16px; flex-direction: row; }
   .hero-readout div { flex: 1; flex-direction: column; gap: 2px; padding: 7px 9px; }
-  .hero-hint { display: none; }
-}
+  }
 
 /* ---------- home: live ticker ---------- */
 .ticker { height: 56px; overflow: hidden; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--bg-2); }
