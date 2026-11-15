@@ -10,45 +10,51 @@ import {
   ROOT_KEY, useLivePool as useLivePoolChain, usePendingRewards as usePendingRewardsChain, usePools, usePositionActions as usePositionActionsChain,
   useSwap as useSwapChain, useTrade as useTradeChain, useYetiSwap, useDebounced,
 } from '@yetiswap/react';
-import { sameCoin, type ApiPool, type PoolRef, type PoolState, type Trade } from '@yetiswap/sdk';
+import { sameCoin, type ApiPool, type ApiPosition, type PoolRef, type PoolState, type Trade } from '@yetiswap/sdk';
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { BALANCES, DEMO_ACCOUNT, TOKENS } from './demo-data';
 import { DEMO } from './env';
 
 // ---------- the demo wallet ----------
-type Wallet = { connected: boolean; balances: Record<string, bigint> };
+type Wallet = { connected: boolean; balances: Record<string, bigint>; positions: ApiPosition[] };
 const KEY = 'frostfi.demo.wallet';
 const listeners = new Set<() => void>();
 const typeOf = (sym: string) => TOKENS[sym as keyof typeof TOKENS].coin_type;
 const initialBalances = () =>
   Object.fromEntries(Object.entries(BALANCES).map(([sym, v]) => [typeOf(sym), BigInt(Math.round(v * 10 ** TOKENS[sym as keyof typeof TOKENS].decimals!))]));
-let wallet: Wallet = { connected: false, balances: initialBalances() };
+let wallet: Wallet = { connected: false, balances: initialBalances(), positions: [] };
 let loaded = false;
 
 function load() {
   if (loaded || typeof window === 'undefined') return;
   loaded = true;
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { connected: boolean; balances: Record<string, string> } | null;
-    if (raw) wallet = { connected: raw.connected, balances: { ...initialBalances(), ...Object.fromEntries(Object.entries(raw.balances).map(([k, v]) => [k, BigInt(v)])) } };
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { connected: boolean; balances: Record<string, string>; positions?: ApiPosition[] } | null;
+    if (raw) wallet = { connected: raw.connected, balances: { ...initialBalances(), ...Object.fromEntries(Object.entries(raw.balances).map(([k, v]) => [k, BigInt(v)])) }, positions: raw.positions ?? [] };
   } catch {}
 }
 function save(next: Wallet) {
   wallet = next;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ connected: next.connected, balances: Object.fromEntries(Object.entries(next.balances).map(([k, v]) => [k, v.toString()])) }));
+    localStorage.setItem(KEY, JSON.stringify({ connected: next.connected, positions: next.positions, balances: Object.fromEntries(Object.entries(next.balances).map(([k, v]) => [k, v.toString()])) }));
   } catch {}
   listeners.forEach((l) => l());
 }
 const subscribe = (l: () => void) => (listeners.add(l), () => listeners.delete(l));
-const SERVER: Wallet = { connected: false, balances: {} };
+const SERVER: Wallet = { connected: false, balances: {}, positions: [] };
 function useWallet() {
   return useSyncExternalStore(subscribe, () => (load(), wallet), () => SERVER);
 }
 export const demoWallet = {
   connect: () => save({ ...wallet, connected: true }),
   disconnect: () => save({ ...wallet, connected: false }),
-  reset: () => save({ connected: true, balances: initialBalances() }),
+  reset: () => save({ connected: true, balances: initialBalances(), positions: [] }),
+  /** Records positions opened in the demo and takes their deposits from the balances. */
+  addPositions: (list: ApiPosition[], spend: Record<string, bigint>) => {
+    const b = { ...wallet.balances };
+    for (const [coin, amt] of Object.entries(spend)) b[coin] = (b[coin] ?? 0n) - amt;
+    save({ ...wallet, balances: b, positions: [...list, ...wallet.positions] });
+  },
 };
 const move = (coinIn: string, amountIn: bigint, coinOut: string, amountOut: bigint) => {
   const b = { ...wallet.balances };
@@ -225,3 +231,11 @@ function usePendingRewardsDemo(pool: PoolRef | undefined, position: string | und
 export const usePendingRewards = (DEMO ? usePendingRewardsDemo : usePendingRewardsChain) as unknown as (
   pool: PoolRef | undefined, position: string | undefined,
 ) => { data: { feeA: bigint; feeB: bigint; rewards: bigint[] } | undefined; isPending: boolean };
+
+/** Positions opened in this browser's demo wallet. Empty outside the demo. */
+export function useDemoPositions(): ApiPosition[] {
+  const w = useWallet();
+  return DEMO && w.connected ? w.positions : [];
+}
+
+export const newDemoId = () => `0x${Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('')}`;

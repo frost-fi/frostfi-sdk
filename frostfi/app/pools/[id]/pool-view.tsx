@@ -1,6 +1,8 @@
 'use client';
 
-import { useDepth, useFeeHistory, usePool, usePoolSwaps } from '@yetiswap/react';
+import { useDepth, useFeeHistory, usePool, usePoolHistory, usePoolSwaps, usePositions } from '@yetiswap/react';
+import { AreaChart } from '@/components/area-chart';
+import { useDemoPositions } from '@/lib/chain';
 import type { ApiPool } from '@yetiswap/sdk';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
@@ -10,7 +12,7 @@ import { PriceChart } from '@/components/price-chart';
 import { PairIcons } from '@/components/token-icon';
 import { useToast } from '@/components/toast';
 import { objectUrl, txUrl } from '@/lib/env';
-import { ago, amount, feePct, num, pct, poolPrice, short, usd } from '@/lib/format';
+import { ago, amount, feePct, num, pct, poolPrice, short, tickPrice, usd } from '@/lib/format';
 
 function Reserves({ pool }: { pool: ApiPool }) {
   const a = Number(pool.reserve_a) / 10 ** (pool.token_a.decimals ?? 0);
@@ -42,31 +44,82 @@ function Reserves({ pool }: { pool: ApiPool }) {
   );
 }
 
-function Depth({ pool }: { pool: ApiPool }) {
+function Distribution({ pool }: { pool: ApiPool }) {
   const depth = useDepth(pool.id);
+  const [hover, setHover] = useState<number>();
   const bars = useMemo(() => {
     const d = depth.data;
     if (!d || d.ticks.length === 0) return undefined;
-    // Liquidity per tick range, as bars around the current price.
     const ticks = [...d.ticks].sort((x, y) => x.tick - y.tick);
     const values = ticks.map((t) => Number(t.liquidity));
     const max = Math.max(...values) || 1;
     const active = ticks.findIndex((t, i) => t.tick <= d.current_tick && (ticks[i + 1]?.tick ?? Infinity) > d.current_tick);
-    return { ticks, values, max, active, lo: ticks[0].price, hi: ticks[ticks.length - 1].price };
+    return { ticks, values, max, active };
   }, [depth.data]);
-  if (!bars) return <div className="chart-empty" style={{ height: 150, margin: '0 20px 16px' }}>{depth.isPending ? 'Loading…' : 'No liquidity data'}</div>;
+  if (!bars) return <div className="chart-empty" style={{ height: 260 }}>{depth.isPending ? 'Loading…' : 'No liquidity data'}</div>;
+  const h = hover ?? bars.active;
+  const tick = bars.ticks[h];
+  const side = h < bars.active ? pool.token_b.symbol : h > bars.active ? pool.token_a.symbol : `${pool.token_a.symbol} + ${pool.token_b.symbol}`;
   return (
-    <>
-      <div className="depth">
+    <div className="dist">
+      <div className="dist-read">
+        <div><span className="label">Price</span><b className="mono">{tick ? num(tick.price, 6) : '—'}</b></div>
+        <div><span className="label">Liquidity</span><b className="mono">{tick ? `${num((bars.values[h] / bars.max) * 100, 3)}%` : '—'}</b></div>
+        <div><span className="label">Holds</span><b>{side}</b></div>
+      </div>
+      <div className="dist-bars" onMouseLeave={() => setHover(undefined)}>
         {bars.values.map((v, i) => (
-          <span key={i} className={i === bars.active ? 'active' : undefined} style={{ height: `${Math.max(2, (v / bars.max) * 100)}%` }} title={`${num(bars.ticks[i].price)}`} />
+          <span
+            key={i}
+            onMouseEnter={() => setHover(i)}
+            className={`${i < bars.active ? 'b' : i > bars.active ? 'a' : 'now'}${i === hover ? ' hover' : ''}`}
+            style={{ height: `${Math.max(2, (v / bars.max) * 100)}%` }}
+          />
         ))}
       </div>
-      <div className="depth-axis mono mute">
-        <span>{num(bars.lo, 5)}</span>
-        <span>{num(bars.hi, 5)}</span>
+      <div className="dist-axis mono mute">
+        <span>{num(bars.ticks[0].price, 5)}</span>
+        <span className="dist-legend"><i className="b" /> {pool.token_b.symbol} <i className="a" /> {pool.token_a.symbol}</span>
+        <span>{num(bars.ticks[bars.ticks.length - 1].price, 5)}</span>
       </div>
-    </>
+    </div>
+  );
+}
+
+function Analytics({ pool }: { pool: ApiPool }) {
+  const history = usePoolHistory(pool.id, 30);
+  const days = history.data ?? [];
+  return (
+    <div className="analytics">
+      <AreaChart label="Volume" kind="bars" height={150} format={(v) => usd(v)} points={days.map((d) => ({ t: d.day, v: d.volume_usd }))} />
+      <AreaChart label="Fees to LPs" kind="bars" height={110} color="#34d399" format={(v) => usd(v)} points={days.map((d) => ({ t: d.day, v: d.fees_usd }))} />
+      <AreaChart label="TVL" height={110} format={(v) => usd(v)} points={days.filter((d) => d.tvl_usd != null).map((d) => ({ t: d.day, v: d.tvl_usd! }))} />
+    </div>
+  );
+}
+
+function MyPositions({ pool }: { pool: ApiPool }) {
+  const positions = usePositions({ limit: 200 });
+  const mine = useDemoPositions();
+  const list = [...mine, ...(positions.data ?? [])].filter((p) => p.pool_id === pool.id && p.status !== 'closed');
+  const dA = pool.token_a.decimals, dB = pool.token_b.decimals;
+  if (list.length === 0) return <div className="empty" style={{ padding: '36px 20px' }}><h3>No positions in this pool</h3><p>Use the panel to open one. Each bin becomes its own position.</p></div>;
+  return (
+    <div className="table-scroll">
+      <table className="table">
+        <thead><tr><th>Range</th><th>Status</th><th className="hide-sm">Holding</th><th>Value</th></tr></thead>
+        <tbody>
+          {list.map((p) => (
+            <tr key={p.id}>
+              <td className="mono">{num(tickPrice(p.tick_lower, dA, dB), 5)} – {num(tickPrice(p.tick_upper, dA, dB), 5)}</td>
+              <td>{p.in_range ? <span className="chip chip-up"><span className="dot" /> In range</span> : <span className="chip chip-down"><span className="dot" /> Out of range</span>}</td>
+              <td className="mono hide-sm">{amount(p.amount_a, dA, 5)} {pool.token_a.symbol} · {amount(p.amount_b, dB, 5)} {pool.token_b.symbol}</td>
+              <td className="mono">{usd(p.value_usd)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -115,12 +168,8 @@ function FeeHistory({ pool }: { pool: ApiPool }) {
   const history = useFeeHistory(pool.id, { limit: 8 });
   if (!pool.dynamic_fee_enabled) return null;
   return (
-    <div className="card">
-      <div className="card-head">
-        <h3>Fee changes</h3>
-        <span className="chip chip-ice">Dynamic · base {feePct(pool.base_fee_rate)}</span>
-      </div>
-      <div style={{ padding: '8px 20px 16px', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5 }}>
+    <div>
+      <div style={{ padding: '14px 20px 16px', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5 }}>
         {(history.data ?? []).map((h) => (
           <div key={h.created_at} className="detail-row">
             <span className="mono">
@@ -138,7 +187,8 @@ function FeeHistory({ pool }: { pool: ApiPool }) {
 export function PoolView({ id }: { id: string }) {
   const pool = usePool(id);
   const { push } = useToast();
-  const [tab, setTab] = useState<'trades' | 'depth'>('trades');
+  const [tab, setTab] = useState<'trades' | 'positions' | 'fees'>('trades');
+  const [view, setView] = useState<'liquidity' | 'price' | 'analytics'>('liquidity');
   const p = pool.data;
   if (pool.isError) {
     return (
@@ -196,29 +246,47 @@ export function PoolView({ id }: { id: string }) {
         </div>
       </div>
 
+      <div className="pool-stats">
+        <div><span className="label">TVL</span><b className="mono">{usd(p.tvl_usd)}</b></div>
+        <div><span className="label">Volume 24h</span><b className="mono">{usd(p.volume_24h_usd)}</b></div>
+        <div><span className="label">Fees 24h</span><b className="mono">{usd(p.fees_24h_usd)}</b></div>
+        <div><span className="label">APR</span><b className="mono up">{pct(p.total_apr ?? p.fee_apr, 1)}</b></div>
+        <div>
+          <span className="label">Fee now</span>
+          <b className="mono">{feePct(p.fee_rate)}</b>
+          {p.dynamic_fee_enabled && <span className="mute mono" style={{ fontSize: 11.5 }}>base {feePct(p.base_fee_rate)}</span>}
+        </div>
+        <div><span className="label">Price</span><b className="mono">{num(price, 6)}</b><span className="mute mono" style={{ fontSize: 11.5 }}>{p.token_b.symbol} per {p.token_a.symbol}</span></div>
+      </div>
+
       <div className="pool-grid">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-          <div className="card kv">
-            <div><span className="label">TVL</span><b className="mono">{usd(p.tvl_usd)}</b></div>
-            <div><span className="label">Volume 24h</span><b className="mono">{usd(p.volume_24h_usd)}</b></div>
-            <div><span className="label">Fees 24h</span><b className="mono">{usd(p.fees_24h_usd)}</b></div>
-            <div>
-              <span className="label">APR</span>
-              <b className="mono up">{pct(p.total_apr ?? p.fee_apr, 1)}</b>
+          <div className="card">
+            <div className="card-head">
+              <div className="seg">
+                <button aria-pressed={view === 'liquidity'} onClick={() => setView('liquidity')}>Liquidity</button>
+                <button aria-pressed={view === 'price'} onClick={() => setView('price')}>Price</button>
+                <button aria-pressed={view === 'analytics'} onClick={() => setView('analytics')}>Analytics</button>
+              </div>
+              {p.dynamic_fee_enabled && <span className="chip chip-ice">Dynamic fee</span>}
             </div>
-          </div>
-          <div className="card" style={{ padding: '18px 16px 10px' }}>
-            <PriceChart pool={p.id} base={p.token_a.symbol} quote={p.token_b.symbol} invert={false} height={340} />
+            <div style={{ padding: view === 'price' ? '16px 14px 10px' : '18px 20px 18px' }}>
+              {view === 'liquidity' && <Distribution pool={p} />}
+              {view === 'price' && <PriceChart pool={p.id} base={p.token_a.symbol} quote={p.token_b.symbol} invert={false} height={360} />}
+              {view === 'analytics' && <Analytics pool={p} />}
+            </div>
           </div>
           <div className="card">
             <div className="card-head">
               <div className="seg">
+                <button aria-pressed={tab === 'positions'} onClick={() => setTab('positions')}>Your positions</button>
                 <button aria-pressed={tab === 'trades'} onClick={() => setTab('trades')}>Trades</button>
-                <button aria-pressed={tab === 'depth'} onClick={() => setTab('depth')}>Liquidity</button>
+                {p.dynamic_fee_enabled && <button aria-pressed={tab === 'fees'} onClick={() => setTab('fees')}>Fee changes</button>}
               </div>
-              <span className="mono mute" style={{ fontSize: 12.5 }}>1 {p.token_a.symbol} = {num(price, 6)} {p.token_b.symbol}</span>
             </div>
-            {tab === 'trades' ? <Trades pool={p} /> : <div style={{ paddingTop: 16 }}><Depth pool={p} /></div>}
+            {tab === 'trades' && <Trades pool={p} />}
+            {tab === 'positions' && <MyPositions pool={p} />}
+            {tab === 'fees' && <FeeHistory pool={p} />}
           </div>
         </div>
 
@@ -241,7 +309,6 @@ export function PoolView({ id }: { id: string }) {
               </div>
             </div>
           )}
-          <FeeHistory pool={p} />
         </aside>
       </div>
     </main>

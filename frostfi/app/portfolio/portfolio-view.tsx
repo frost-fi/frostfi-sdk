@@ -1,7 +1,7 @@
 'use client';
 
 import { TransactionError, useAccountSwaps, usePools, usePositions, useYetiSwap } from '@yetiswap/react';
-import { usePendingRewards, usePositionActions } from '@/lib/chain';
+import { useDemoPositions, usePendingRewards, usePositionActions } from '@/lib/chain';
 import type { ApiPool, ApiPosition } from '@yetiswap/sdk';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
@@ -174,7 +174,8 @@ export function PortfolioView() {
   const swaps = useAccountSwaps({ limit: 50 });
 
   const poolById = useMemo(() => new Map((pools.data ?? []).map((p) => [p.id, p])), [pools.data]);
-  const live = (positions.data ?? []).filter((p) => p.status !== 'closed');
+  const mine = useDemoPositions();
+  const live = [...mine, ...(positions.data ?? [])].filter((p) => p.status !== 'closed');
   const tokens = useMemo(
     () =>
       Object.entries(balances.data ?? {})
