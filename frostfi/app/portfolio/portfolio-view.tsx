@@ -7,7 +7,6 @@ import { useMemo, useState } from 'react';
 import { Avatar, useConnectModal } from '@/components/connect';
 import { Plus, Wallet } from '@/components/icons';
 import { Modal } from '@/components/modal';
-import { Snowflake } from '@/components/logo';
 import { PairIcons, TokenIcon } from '@/components/token-icon';
 import { useToast } from '@/components/toast';
 import { txUrl } from '@/lib/env';
@@ -194,10 +193,10 @@ export function PortfolioView() {
     return (
       <main className="page page-narrow">
         <div className="card connect-hero">
-          <Snowflake size={64} />
-          <h2 className="display">Your positions, all in one place</h2>
-          <p className="dim">Connect a wallet to see your liquidity, unclaimed fees, balances and trades.</p>
-          <button className="btn btn-ice" style={{ height: 48, padding: '0 22px', fontSize: 15 }} onClick={openConnect}>
+          <img src="/brand/yeti-phone.webp" alt="" />
+          <h2>Your positions, all in one place</h2>
+          <p>Connect a wallet to see your liquidity, unclaimed fees, balances and trades.</p>
+          <button className="btn btn-ice btn-big" onClick={openConnect}>
             <Wallet size={18} /> Connect wallet
           </button>
         </div>
@@ -211,8 +210,8 @@ export function PortfolioView() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <Avatar address={account} size={44} />
           <div>
-            <h1 style={{ fontSize: 28 }}>Portfolio</h1>
-            <p className="mono" style={{ marginTop: 2 }}>{short(account, 8, 6)}</p>
+            <h1 className="inked">Portfolio</h1>
+            <p className="addr" style={{ marginTop: 4 }}>{short(account, 8, 6)}</p>
           </div>
         </div>
       </div>
@@ -242,7 +241,7 @@ export function PortfolioView() {
           })}
           {positions.data && live.length === 0 && (
             <div className="card empty" style={{ gridColumn: '1 / -1' }}>
-              <Snowflake size={40} color="var(--mute)" />
+              <img src="/brand/lofi-head.webp" alt="" />
               <h3>No positions yet</h3>
               <p>Pick a pool, choose a price range and start earning a share of every trade through it.</p>
               <Link href="/pools" className="btn btn-ice">Browse pools</Link>

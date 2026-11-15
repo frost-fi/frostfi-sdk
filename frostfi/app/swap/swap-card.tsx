@@ -114,7 +114,8 @@ export function SwapCard({ chartOpen, onToggleChart }: { chartOpen: boolean; onT
   const typed = side === 'in' ? tIn : tOut;
   const raw = typed ? toRaw(value, typed.decimals) : undefined;
   const trade = useTrade({ coinIn: from, coinOut: to, amount: raw, byAmountIn: side === 'in' });
-  const t = trade.data ?? undefined;
+  // With the input cleared, drop the last quote instead of showing it as kept-over data.
+  const t = raw ? (trade.data ?? undefined) : undefined;
   const fresh = !!t && !trade.isPlaceholderData && t.amount === raw;
 
   const amountIn = side === 'in' ? raw : t?.amountIn;

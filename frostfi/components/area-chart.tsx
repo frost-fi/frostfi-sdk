@@ -29,7 +29,7 @@ export function AreaChart({
     <div className="mini-chart">
       <div className="mini-chart-read">
         {label && <span className="label">{label}</span>}
-        <span className="mono" style={{ fontSize: 22, fontWeight: 500 }}>{shown ? format(shown.v) : '—'}</span>
+        <span className="mono" style={{ fontSize: 26, fontWeight: 800 }}>{shown ? format(shown.v) : '—'}</span>
         <span className="mute mono" style={{ fontSize: 12 }}>
           {shown ? new Date(shown.t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}
         </span>

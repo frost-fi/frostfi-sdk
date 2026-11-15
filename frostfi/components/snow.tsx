@@ -28,7 +28,7 @@ export function Snow({ density = 1, className, wind = 0.25 }: { density?: number
         speed: 12 + depth * 46,
         drift: 6 + Math.random() * 14,
         phase: Math.random() * Math.PI * 2,
-        alpha: 0.25 + depth * 0.6,
+        alpha: 0.55 + depth * 0.45,
       };
     };
 
@@ -50,7 +50,9 @@ export function Snow({ density = 1, className, wind = 0.25 }: { density?: number
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
       ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = '#eaf6ff';
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = 'rgba(60, 90, 180, 0.35)';
+      ctx.shadowBlur = 3;
       for (const f of flakes) {
         f.y += f.speed * dt;
         f.phase += dt * 0.8;

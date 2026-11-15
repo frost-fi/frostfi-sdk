@@ -11,7 +11,7 @@ export function SwapView() {
       <LofiScene />
       <div className={`swap-stage${chart ? ' with-chart' : ''}`}>
         <div className="swap-title">
-          <h1 className="display">YetiSwap</h1>
+          <h1 className="inked">YetiSwap</h1>
           <p>The best price across direct and two-hop routes, in one transaction.</p>
         </div>
         <div className="swap-layout">
