@@ -114,7 +114,9 @@ h1, h2, h3 { font-weight: 500; letter-spacing: -0.035em; }
 .page-head p { margin: 10px 0 0; color: var(--dim); font-size: 16px; max-width: 520px; }
 
 /* ---------- header: a boxed bar floating over the page ---------- */
-.header { position: sticky; top: 0; z-index: 40; height: var(--header); padding: 8px 12px; display: flex; pointer-events: none; }
+.header { position: sticky; top: 0; z-index: 40; height: var(--header); padding: 8px 12px; display: flex; pointer-events: none; transition: transform 0.45s var(--ease); }
+.header.tucked { transform: translateY(-110%); }
+.header.tucked .header-bar { pointer-events: none; }
 .header-bar {
   pointer-events: auto; flex: 1; display: flex; align-items: center; gap: 24px; padding: 0 10px 0 16px; height: 64px;
   background: rgba(14, 15, 19, 0.94); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);

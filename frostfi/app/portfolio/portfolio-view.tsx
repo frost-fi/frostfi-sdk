@@ -1,6 +1,7 @@
 'use client';
 
-import { TransactionError, useAccountSwaps, usePendingRewards, usePools, usePositionActions, usePositions, useYetiSwap } from '@yetiswap/react';
+import { TransactionError, useAccountSwaps, usePools, usePositions, useYetiSwap } from '@yetiswap/react';
+import { usePendingRewards, usePositionActions } from '@/lib/chain';
 import type { ApiPool, ApiPosition } from '@yetiswap/sdk';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';

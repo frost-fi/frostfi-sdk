@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { NETWORK } from '@/lib/env';
 import { ConnectButton } from './connect';
 import { Folder, Home, SwapIcon, Drop } from './icons';
@@ -15,10 +16,11 @@ const LINKS = [
 
 export function Header() {
   const path = usePathname();
+  const hidden = useAutoHide();
   const active = (href: string) => (path === href || path.startsWith(`${href}/`) ? 'page' : undefined);
   return (
     <>
-      <header className={`header${path === '/' ? ' on-hero' : ''}`}>
+      <header className={`header${path === '/' ? ' on-hero' : ''}${hidden ? ' tucked' : ''}`}>
         <div className="header-bar">
           <Link href="/" aria-label="FrostFi home">
             <Logo />
@@ -53,4 +55,29 @@ export function Header() {
       </nav>
     </>
   );
+}
+
+/** Tucks the header away while scrolling down; brings it back on the way up or once scrolling stops. */
+function useAutoHide() {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const delta = y - last;
+      last = y;
+      if (y < 80) setHidden(false);
+      else if (delta > 4) setHidden(true);
+      else if (delta < -4) setHidden(false);
+      clearTimeout(idle);
+      idle = setTimeout(() => setHidden(false), 450);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      clearTimeout(idle);
+    };
+  }, []);
+  return hidden;
 }

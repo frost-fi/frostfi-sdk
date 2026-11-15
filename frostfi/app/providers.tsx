@@ -1,6 +1,7 @@
 'use client';
 
 import { SuiClientProvider, WalletProvider, useCurrentAccount, useSignTransaction } from '@mysten/dapp-kit';
+import { useAccount } from '@/lib/chain';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { fromBase64 } from '@mysten/sui/utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -8,7 +9,7 @@ import { YetiSwapProvider, type ExecuteTransaction } from '@yetiswap/react';
 import type { YetiSwapConfig } from '@yetiswap/sdk';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { registerDevWallet } from '@/lib/dev-wallet';
-import { API_URL, GRPC_URL, NETWORK, RPC_URL } from '@/lib/env';
+import { API_URL, DEMO, GRPC_URL, NETWORK, RPC_URL } from '@/lib/env';
 import { ToastProvider } from '@/components/toast';
 
 const grpc = new SuiGrpcClient({ network: NETWORK, baseUrl: GRPC_URL });
@@ -16,7 +17,7 @@ const networks = { [NETWORK]: { url: RPC_URL, network: NETWORK } };
 
 function DevWallet() {
   useEffect(() => {
-    if (NETWORK !== 'localnet') return;
+    if (NETWORK !== 'localnet' || DEMO) return;
     let unregister: (() => void) | undefined;
     let cancelled = false;
     fetch('/api/dev-wallet')
@@ -35,6 +36,7 @@ function DevWallet() {
 
 function Bridge({ config, queryClient, children }: { config: YetiSwapConfig; queryClient: QueryClient; children: ReactNode }) {
   const account = useCurrentAccount();
+  const address = useAccount();
   const { mutateAsync: signTransaction } = useSignTransaction();
   // The wallet signs; the transaction goes out through our own node, so every wallet behaves the same.
   const execute = useCallback<ExecuteTransaction>(
@@ -56,8 +58,8 @@ function Bridge({ config, queryClient, children }: { config: YetiSwapConfig; que
       apiUrl={API_URL}
       network={NETWORK}
       grpcUrl={GRPC_URL}
-      account={account?.address}
-      execute={account ? execute : undefined}
+      account={address}
+      execute={account && !DEMO ? execute : undefined}
       queryClient={queryClient}
     >
       {children}

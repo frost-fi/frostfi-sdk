@@ -2,9 +2,9 @@
 
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Close } from './icons';
+import { ChevronLeft, Close } from './icons';
 
-export function Modal({ title, onClose, children, width }: { title: ReactNode; onClose: () => void; children: ReactNode; width?: number }) {
+export function Modal({ title, onClose, children, width, onBack, className }: { title: ReactNode; onClose: () => void; children: ReactNode; width?: number; onBack?: () => void; className?: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     document.addEventListener('keydown', onKey);
@@ -17,9 +17,14 @@ export function Modal({ title, onClose, children, width }: { title: ReactNode; o
   }, [onClose]);
   return createPortal(
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" style={width ? { maxWidth: width } : undefined}>
+      <div className={`modal${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" style={width ? { maxWidth: width } : undefined}>
         <div className="modal-head">
-          <h3>{title}</h3>
+          {onBack && (
+            <button className="icon-btn" onClick={onBack} aria-label="Back" style={{ marginLeft: -8 }}>
+              <ChevronLeft />
+            </button>
+          )}
+          <h3 style={{ flex: 1 }}>{title}</h3>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
             <Close />
           </button>

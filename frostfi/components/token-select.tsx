@@ -1,12 +1,13 @@
 'use client';
 
 import type { ApiToken } from '@yetiswap/sdk';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { amount, short, usd } from '@/lib/format';
-import { norm, useBalances, useTokenList } from '@/lib/hooks';
-import { Chevron, Search } from './icons';
+import { norm, useBalances, useRecentTokens, useTokenList } from '@/lib/hooks';
+import { Check, Chevron, Clock, Copy, Search } from './icons';
 import { Modal } from './modal';
 import { TokenIcon } from './token-icon';
+import { useToast } from './toast';
 
 export function TokenButton({ token, onClick }: { token?: ApiToken; onClick: () => void }) {
   return (
@@ -24,77 +25,158 @@ export function TokenButton({ token, onClick }: { token?: ApiToken; onClick: () 
   );
 }
 
-export function TokenSelect({ onSelect, onClose, exclude }: { onSelect: (t: ApiToken) => void; onClose: () => void; exclude?: string }) {
-  const { tokens, loading } = useTokenList();
+interface Row { t: ApiToken; raw: bigint; value: number }
+
+/** A Uniswap-style token picker: search, recents, your balances first, keyboard navigation. */
+export function TokenSelect({ onSelect, onClose, exclude, selected }: { onSelect: (t: ApiToken) => void; onClose: () => void; exclude?: string; selected?: string }) {
+  const { tokens, byType, loading } = useTokenList();
   const balances = useBalances();
+  const [recent, setRecent] = useRecentTokens();
   const [query, setQuery] = useState('');
+  const [cursor, setCursor] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const { push } = useToast();
   useEffect(() => input.current?.focus(), []);
 
-  const list = useMemo(() => {
+  const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const bal = balances.data ?? {};
-    return tokens
-      .filter((t) => !q || t.symbol.toLowerCase().includes(q) || t.name.toLowerCase().includes(q) || norm(t.coin_type).includes(q))
+    const all: Row[] = tokens
+      .filter((t) => !q || t.symbol.toLowerCase().includes(q) || t.name.toLowerCase().includes(q) || norm(t.coin_type).toLowerCase().includes(q))
       .map((t) => {
         const raw = bal[norm(t.coin_type)] ?? 0n;
         const value = t.price_usd != null && t.decimals != null ? (Number(raw) / 10 ** t.decimals) * t.price_usd : 0;
         return { t, raw, value };
-      })
-      .sort((a, b) => b.value - a.value || Number(b.raw > a.raw) - Number(b.raw < a.raw) || Number(b.t.verified) - Number(a.t.verified));
+      });
+    // Exact symbol matches float to the top of a search.
+    const exact = (r: Row) => (q && r.t.symbol.toLowerCase() === q ? 1 : 0);
+    const held = all.filter((r) => r.raw > 0n).sort((a, b) => exact(b) - exact(a) || b.value - a.value);
+    const rest = all.filter((r) => r.raw === 0n).sort((a, b) => exact(b) - exact(a) || Number(b.t.verified) - Number(a.t.verified) || a.t.symbol.localeCompare(b.t.symbol));
+    return { held, rest, flat: [...held, ...rest] };
   }, [tokens, query, balances.data]);
 
-  const popular = tokens.filter((t) => t.verified).slice(0, 6);
+  useEffect(() => setCursor(0), [query]);
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>(`[data-i="${cursor}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [cursor]);
+
+  const isExcluded = (t: ApiToken) => exclude != null && norm(exclude) === norm(t.coin_type);
+  const choose = (t: ApiToken) => {
+    if (isExcluded(t)) return;
+    setRecent([t.coin_type, ...recent.filter((c) => norm(c) !== norm(t.coin_type))].slice(0, 6));
+    onSelect(t);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setCursor((c) => Math.min(rows.flat.length - 1, c + 1)); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setCursor((c) => Math.max(0, c - 1)); }
+    if (e.key === 'Enter' && rows.flat[cursor]) choose(rows.flat[cursor].t);
+  };
+
+  const popular = tokens.filter((t) => t.verified).slice(0, 7);
+  const recents = recent.map((c) => byType.get(norm(c))).filter((t): t is ApiToken => !!t);
+  let i = 0;
+  const row = ({ t, raw, value }: Row) => {
+    const idx = i++;
+    const disabled = isExcluded(t);
+    const isSelected = selected != null && norm(selected) === norm(t.coin_type);
+    return (
+      <button
+        key={t.coin_type}
+        data-i={idx}
+        className={`token-row${idx === cursor ? ' cursor' : ''}`}
+        disabled={disabled}
+        onMouseEnter={() => setCursor(idx)}
+        onClick={() => choose(t)}
+      >
+        <TokenIcon symbol={t.symbol} icon={t.icon_url} coinType={t.coin_type} size={38} />
+        <span className="token-row-main">
+          <span className="token-row-name">
+            {t.name}
+            {!t.verified && <span className="chip chip-warn" title="Not on the verified list. Check the coin type before trading.">Unverified</span>}
+          </span>
+          <span className="token-row-sub">
+            <b>{t.symbol}</b>
+            <span
+              className="token-row-addr"
+              role="button"
+              tabIndex={-1}
+              title="Copy coin type"
+              onClick={(e) => {
+                e.stopPropagation();
+                void navigator.clipboard?.writeText(t.coin_type);
+                push({ kind: 'success', title: `${t.symbol} coin type copied` });
+              }}
+            >
+              {short(t.coin_type.split('::')[0], 6, 4)} <Copy size={11} />
+            </span>
+          </span>
+        </span>
+        <span className="token-row-right">
+          {isSelected ? (
+            <Check size={18} className="token-row-check" />
+          ) : raw > 0n ? (
+            <>
+              <span className="mono">{value > 0 ? usd(value) : amount(raw, t.decimals, 6)}</span>
+              <span className="mono mute">{amount(raw, t.decimals, 6)}</span>
+            </>
+          ) : t.price_usd != null ? (
+            <span className="mono mute">{usd(t.price_usd)}</span>
+          ) : null}
+        </span>
+      </button>
+    );
+  };
 
   return (
-    <Modal title="Select a token" onClose={onClose}>
-      <div style={{ padding: '4px 18px 12px' }}>
-        <label className="field">
+    <Modal title="Select a token" onClose={onClose} className="token-modal">
+      <div className="token-modal-top">
+        <label className="field token-search">
           <Search size={17} className="mute" />
-          <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name, symbol or coin type" />
+          <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} placeholder="Search tokens or paste a coin type" spellCheck={false} />
+          {query && <button className="token-search-clear" onClick={() => setQuery('')} aria-label="Clear search">✕</button>}
         </label>
-        {popular.length > 0 && !query && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+        {!query && (
+          <div className="token-chips">
             {popular.map((t) => (
-              <button
-                key={t.coin_type}
-                className="token-pill"
-                disabled={exclude != null && norm(exclude) === norm(t.coin_type)}
-                onClick={() => onSelect(t)}
-              >
-                <TokenIcon symbol={t.symbol} icon={t.icon_url} coinType={t.coin_type} size={20} />
+              <button key={t.coin_type} className="token-pill" disabled={isExcluded(t)} onClick={() => choose(t)}>
+                <TokenIcon symbol={t.symbol} icon={t.icon_url} coinType={t.coin_type} size={22} />
                 {t.symbol}
               </button>
             ))}
           </div>
         )}
       </div>
-      <div style={{ borderTop: '1px solid var(--line)', overflowY: 'auto', padding: '8px 10px 12px', minHeight: 200 }}>
-        {loading && <p className="dim" style={{ padding: 16 }}>Loading tokens…</p>}
-        {!loading && list.length === 0 && <p className="dim" style={{ padding: 16, textAlign: 'center' }}>No token matches “{query}”.</p>}
-        {list.map(({ t, raw, value }) => {
-          const disabled = exclude != null && norm(exclude) === norm(t.coin_type);
-          return (
-            <button key={t.coin_type} className="token-row" disabled={disabled} onClick={() => onSelect(t)}>
-              <TokenIcon symbol={t.symbol} icon={t.icon_url} coinType={t.coin_type} size={36} />
-              <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+      <div ref={list} className="token-list">
+        {loading && Array.from({ length: 6 }, (_, k) => <div key={k} className="token-row"><span className="skeleton" style={{ width: 38, height: 38, borderRadius: '50%' }} /><span className="skeleton" style={{ width: 140, height: 14 }} /></div>)}
+        {!query && recents.length > 0 && (
+          <>
+            <div className="token-section"><Clock size={13} /> Recent</div>
+            <div className="token-recents">
+              {recents.map((t) => (
+                <button key={t.coin_type} className="token-pill" disabled={isExcluded(t)} onClick={() => choose(t)}>
+                  <TokenIcon symbol={t.symbol} icon={t.icon_url} coinType={t.coin_type} size={20} />
                   {t.symbol}
-                  {!t.verified && <span className="chip chip-warn" title="Not on the verified list. Check the coin type before trading.">Unverified</span>}
-                </span>
-                <span className="mute" style={{ fontSize: 12.5, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {t.name} · <span className="mono">{short(t.coin_type.split('::')[0], 6, 4)}</span>
-                </span>
-              </span>
-              {raw > 0n && (
-                <span style={{ textAlign: 'right' }}>
-                  <span className="mono" style={{ display: 'block' }}>{amount(raw, t.decimals, 6)}</span>
-                  {value > 0 && <span className="mono mute" style={{ fontSize: 12 }}>{usd(value)}</span>}
-                </span>
-              )}
-            </button>
-          );
-        })}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {rows.held.length > 0 && <div className="token-section">Your tokens</div>}
+        {rows.held.map(row)}
+        {rows.rest.length > 0 && <div className="token-section">{query ? 'Search results' : 'All tokens'}</div>}
+        {rows.rest.map(row)}
+        {!loading && rows.flat.length === 0 && (
+          <div className="empty" style={{ padding: '36px 16px' }}>
+            <h3>No results</h3>
+            <p>No token matches “{query}”. Paste the full coin type to find any token.</p>
+          </div>
+        )}
+      </div>
+      <div className="token-modal-foot mono">
+        <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+        <span><kbd>↵</kbd> select</span>
+        <span><kbd>esc</kbd> close</span>
       </div>
     </Modal>
   );

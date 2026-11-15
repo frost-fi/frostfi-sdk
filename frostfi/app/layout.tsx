@@ -7,7 +7,8 @@ import { ConnectProvider } from '@/components/connect';
 import { Footer } from '@/components/footer';
 import { Header } from '@/components/header';
 import { FrostMark } from '@/components/logo';
-import { API_URL } from '@/lib/env';
+import { API_URL, DEMO } from '@/lib/env';
+import { CONFIG } from '@/lib/demo-data';
 import { Providers } from './providers';
 import './globals.css';
 import './app.css';
@@ -30,7 +31,9 @@ export const dynamic = 'force-dynamic';
 export default async function RootLayout({ children }: { children: ReactNode }) {
   let config: YetiSwapConfig | undefined;
   try {
-    config = await createServerApi(API_URL).config();
+    config = DEMO
+      ? { clmmPackage: CONFIG.clmm_package, integratePackage: CONFIG.integrate_package, globalConfig: CONFIG.global_config, pools: CONFIG.pools, partners: CONFIG.partners, rewarderVault: CONFIG.rewarder_vault }
+      : await createServerApi(API_URL).config();
   } catch {
     config = undefined;
   }

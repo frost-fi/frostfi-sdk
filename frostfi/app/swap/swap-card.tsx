@@ -1,70 +1,25 @@
 'use client';
 
-import { TransactionError, usePool, usePoolsByCoins, useSwap, useTrade, useYetiSwap } from '@yetiswap/react';
+import { TransactionError, usePool, usePoolsByCoins, useYetiSwap } from '@yetiswap/react';
+import { useSwap, useTrade } from '@/lib/chain';
 import { sameCoin, type ApiToken, type Trade } from '@yetiswap/sdk';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useConnectModal } from '@/components/connect';
+import { ReviewModal, SettingsModal, type Stage } from '@/components/swap-modals';
 import { Chart, Chevron, Flip, Info, Route, Settings } from '@/components/icons';
 import { PriceChart } from '@/components/price-chart';
 import { TokenButton, TokenSelect } from '@/components/token-select';
 import { useToast } from '@/components/toast';
-import { txUrl } from '@/lib/env';
+import { DEMO, txUrl } from '@/lib/env';
 import { amount, feePct, num, toInput, toRaw, usd } from '@/lib/format';
-import { isSui, norm, useBalances, useSlippage, useTokenList } from '@/lib/hooks';
-
-// Keep a little SUI back for gas when someone taps Max on SUI.
-const GAS_RESERVE = 50_000_000n;
+import { isSui, norm, useBalances, useSlippage, useSwapSettings, useTokenList } from '@/lib/hooks';
 
 type Side = 'in' | 'out';
 
 function valueOf(raw: bigint | undefined, token: ApiToken | undefined): number | undefined {
   if (raw == null || !token || token.price_usd == null || token.decimals == null) return undefined;
   return (Number(raw) / 10 ** token.decimals) * token.price_usd;
-}
-
-function SlippageMenu({ bps, onChange, onClose }: { bps: number; onChange: (v: number) => void; onClose: () => void }) {
-  const [custom, setCustom] = useState(![10, 50, 100].includes(bps) ? (bps / 100).toString() : '');
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
-    setTimeout(() => document.addEventListener('mousedown', onDown), 0);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [onClose]);
-  return (
-    <div ref={ref} className="popover" style={{ right: 0, top: 44, width: 290, padding: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, fontWeight: 600, fontSize: 14 }}>
-        Max slippage
-        <span title="Your swap reverts if the price moves against you by more than this before it lands." className="mute" style={{ display: 'inline-flex' }}>
-          <Info size={15} />
-        </span>
-      </div>
-      <div style={{ display: 'flex', gap: 6 }}>
-        {[10, 50, 100].map((v) => (
-          <button key={v} className={`slip-opt${bps === v && !custom ? ' on' : ''}`} onClick={() => { setCustom(''); onChange(v); }}>
-            {v / 100}%
-          </button>
-        ))}
-        <label className={`slip-opt slip-custom${custom ? ' on' : ''}`}>
-          <input
-            inputMode="decimal"
-            placeholder="Custom"
-            value={custom}
-            onChange={(e) => {
-              const v = e.target.value.replace(',', '.');
-              if (!/^\d*\.?\d{0,2}$/.test(v)) return;
-              setCustom(v);
-              const n = Number(v);
-              if (v && n > 0 && n <= 50) onChange(Math.round(n * 100));
-            }}
-          />
-          %
-        </label>
-      </div>
-      {bps > 300 && <p style={{ color: 'var(--warn)', fontSize: 12.5, margin: '10px 0 0' }}>High slippage makes your swap easy to front-run.</p>}
-      {bps < 10 && <p style={{ color: 'var(--warn)', fontSize: 12.5, margin: '10px 0 0' }}>Very low slippage may make your swap fail.</p>}
-    </div>
-  );
 }
 
 function Detail({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
@@ -84,7 +39,8 @@ export function SwapCard({ chartOpen, onToggleChart }: { chartOpen: boolean; onT
   const { push } = useToast();
   const { tokens, byType } = useTokenList();
   const balances = useBalances();
-  const [slippage, setSlippage] = useSlippage();
+  const [chosenSlippage, setSlippage] = useSlippage();
+  const [settingsState, patchSettings] = useSwapSettings();
 
   const [from, setFrom] = useState<string | undefined>(params.get('from') ?? undefined);
   const [to, setTo] = useState<string | undefined>(params.get('to') ?? undefined);
@@ -94,6 +50,7 @@ export function SwapCard({ chartOpen, onToggleChart }: { chartOpen: boolean; onT
   const [settings, setSettings] = useState(false);
   const [details, setDetails] = useState(false);
   const [confirmImpact, setConfirmImpact] = useState(false);
+  const [review, setReview] = useState<{ trade: Trade; stage: Stage; error?: string; digest?: string }>();
 
   // Default pair: the first two verified tokens, once the list is in.
   useEffect(() => {
@@ -115,7 +72,10 @@ export function SwapCard({ chartOpen, onToggleChart }: { chartOpen: boolean; onT
   const raw = typed ? toRaw(value, typed.decimals) : undefined;
   const trade = useTrade({ coinIn: from, coinOut: to, amount: raw, byAmountIn: side === 'in' });
   // With the input cleared, drop the last quote instead of showing it as kept-over data.
-  const t = raw ? (trade.data ?? undefined) : undefined;
+  const quoted = raw ? (trade.data ?? undefined) : undefined;
+  // With "direct pools only", a two-hop route doesn't count.
+  const t = quoted && !(settingsState.directOnly && quoted.kind === 'route') ? quoted : undefined;
+  const blockedRoute = !!quoted && !t;
   const fresh = !!t && !trade.isPlaceholderData && t.amount === raw;
 
   const amountIn = side === 'in' ? raw : t?.amountIn;
@@ -141,12 +101,14 @@ export function SwapCard({ chartOpen, onToggleChart }: { chartOpen: boolean; onT
 
   const rate = t && tIn && tOut && t.amountIn > 0n ? Number(toInput(t.amountOut, tOut.decimals)) / Number(toInput(t.amountIn, tIn.decimals)) : undefined;
   const [rateFlip, setRateFlip] = useState(false);
+  const stable = !!tIn && !!tOut && /^USD/.test(tIn.symbol) && /^USD/.test(tOut.symbol);
+  const slippage = settingsState.autoSlippage ? (stable ? 10 : 50) : chosenSlippage;
   const limit = t ? (side === 'in' ? (t.amountOut * BigInt(10_000 - slippage)) / 10_000n : (t.amountIn * BigInt(10_000 + slippage)) / 10_000n) : undefined;
 
   const swap = useSwap();
   const exceeded = t?.quote.isExceed;
   const insufficient = account && amountIn != null && balIn != null && amountIn > balIn;
-  const highImpact = impact != null && impact > 0.05;
+  const highImpact = impact != null && impact > settingsState.maxImpact / 100;
 
   const flip = () => {
     setFrom(to);
@@ -169,28 +131,39 @@ export function SwapCard({ chartOpen, onToggleChart }: { chartOpen: boolean; onT
 
   const max = () => {
     if (balIn == null || !tIn) return;
-    const usable = isSui(tIn.coin_type) ? (balIn > GAS_RESERVE ? balIn - GAS_RESERVE : 0n) : balIn;
+    const reserve = BigInt(Math.round(settingsState.gasReserve * 1e9));
+    const usable = isSui(tIn.coin_type) ? (balIn > reserve ? balIn - reserve : 0n) : balIn;
     setSide('in');
     setValue(toInput(usable, tIn.decimals));
   };
 
-  const submit = async (trade: Trade) => {
-    if (highImpact && !confirmImpact) {
-      setConfirmImpact(true);
-      return;
-    }
+  const execute = async (trade: Trade) => {
     const label = `${amount(trade.amountIn, tIn?.decimals)} ${tIn?.symbol} → ${amount(trade.amountOut, tOut?.decimals)} ${tOut?.symbol}`;
-    const id = push({ kind: 'pending', title: 'Confirm in your wallet', body: label });
+    setReview((r) => (r ? { ...r, stage: 'wallet', error: undefined } : r));
+    // The demo has no wallet popup, so show the settle step after a beat.
+    const settle = DEMO ? setTimeout(() => setReview((r) => (r?.stage === 'wallet' ? { ...r, stage: 'pending' } : r)), 650) : undefined;
+    const toastId = review ? undefined : push({ kind: 'pending', title: 'Confirm in your wallet', body: label });
     try {
       const digest = await swap.swap({ trade, slippageBps: slippage });
-      push({ kind: 'success', title: 'Swap complete', body: label, href: txUrl(digest) }, id);
+      setReview((r) => (r ? { ...r, stage: 'done', digest } : r));
+      if (toastId != null) push({ kind: 'success', title: 'Swap complete', body: label, href: txUrl(digest) }, toastId);
       setValue('');
       setConfirmImpact(false);
     } catch (e) {
       const message = e instanceof TransactionError ? e.message : String(e);
       const rejected = /reject|cancel|denied/i.test(message);
-      push({ kind: 'error', title: rejected ? 'Swap cancelled' : 'Swap failed', body: rejected ? undefined : message }, id);
+      if (rejected) setReview((r) => (r ? { ...r, stage: 'review' } : r));
+      else setReview((r) => (r ? { ...r, stage: 'error', error: message } : r));
+      if (toastId != null) push({ kind: 'error', title: rejected ? 'Swap cancelled' : 'Swap failed', body: rejected ? undefined : message }, toastId);
+    } finally {
+      clearTimeout(settle);
     }
+  };
+
+  const submit = (trade: Trade) => {
+    // Expert mode skips the review, unless the trade trips the price impact guard.
+    if (settingsState.expert && !highImpact) return void execute(trade);
+    setReview({ trade, stage: 'review' });
   };
 
   let action: { label: string; disabled?: boolean; onClick?: () => void; tone?: 'warn' } = { label: 'Swap', disabled: true };
@@ -198,12 +171,12 @@ export function SwapCard({ chartOpen, onToggleChart }: { chartOpen: boolean; onT
   else if (!tIn || !tOut) action = { label: 'Select a token', disabled: true };
   else if (!raw) action = { label: 'Enter an amount', disabled: true };
   else if (trade.isPending || (trade.isFetching && !fresh)) action = { label: 'Finding the best price…', disabled: true };
+  else if (blockedRoute) action = { label: 'No direct pool · turn off in settings', disabled: true };
   else if (!t) action = { label: 'No route for this pair', disabled: true };
   else if (exceeded) action = { label: 'Not enough liquidity', disabled: true };
   else if (insufficient) action = { label: `Not enough ${tIn.symbol}`, disabled: true };
   else if (swap.isPending) action = { label: 'Swapping…', disabled: true };
-  else if (highImpact && confirmImpact) action = { label: `Swap anyway · ${(impact! * 100).toFixed(1)}% impact`, onClick: () => submit(t), tone: 'warn' };
-  else action = { label: highImpact ? 'Swap (high price impact)' : 'Swap', onClick: () => submit(t), tone: highImpact ? 'warn' : undefined };
+  else action = { label: highImpact ? `Review · ${(impact! * 100).toFixed(1)}% impact` : settingsState.expert ? 'Swap' : 'Review swap', onClick: () => submit(t), tone: highImpact ? 'warn' : undefined };
 
   const shownIn = side === 'in' ? value : amountIn != null && tIn ? toInput(amountIn, tIn.decimals) : '';
   const shownOut = side === 'out' ? value : amountOut != null && tOut ? toInput(amountOut, tOut.decimals) : '';
@@ -222,8 +195,7 @@ export function SwapCard({ chartOpen, onToggleChart }: { chartOpen: boolean; onT
           <button className="icon-btn" onClick={() => setSettings((s) => !s)} aria-label="Settings" title="Settings">
             <Settings />
           </button>
-          {slippage !== 50 && <span className="slip-badge mono">{slippage / 100}%</span>}
-          {settings && <SlippageMenu bps={slippage} onChange={setSlippage} onClose={() => setSettings(false)} />}
+          {!settingsState.autoSlippage && <span className="slip-badge mono">{slippage / 100}%</span>}
         </div>
       </div>
 
@@ -359,7 +331,25 @@ export function SwapCard({ chartOpen, onToggleChart }: { chartOpen: boolean; onT
         {action.label}
       </button>
 
-      {picking && <TokenSelect onSelect={pick} onClose={() => setPicking(undefined)} exclude={picking === 'in' ? to : from} />}
+      {picking && <TokenSelect onSelect={pick} onClose={() => setPicking(undefined)} exclude={picking === 'in' ? to : from} selected={picking === 'in' ? from : to} />}
+      {settings && <SettingsModal slippage={slippage} onSlippage={setSlippage} settings={settingsState} onSettings={patchSettings} onClose={() => setSettings(false)} />}
+      {review && tIn && tOut && (
+        <ReviewModal
+          trade={review.trade}
+          tIn={tIn}
+          tOut={tOut}
+          middle={review.trade.kind === 'route' ? byType.get(norm(review.trade.coinMiddle)) : undefined}
+          side={side}
+          slippage={slippage}
+          impact={impact}
+          highImpact={highImpact}
+          stage={review.stage}
+          error={review.error}
+          digestUrl={review.digest ? txUrl(review.digest) : undefined}
+          onConfirm={() => void execute(review.trade)}
+          onClose={() => review.stage !== 'wallet' && review.stage !== 'pending' && setReview(undefined)}
+        />
+      )}
     </div>
   );
 }
@@ -379,5 +369,5 @@ export function PairChart() {
     return <div className="chart-empty" style={{ height: 420 }}>{pools.isPending ? 'Loading…' : 'No direct pool for this pair. Swaps route through two pools.'}</div>;
   }
   const outIsA = sameCoin(pool.token_a.coin_type, to);
-  return <PriceChart pool={pool.id} base={tOut?.symbol ?? '?'} quote={tIn?.symbol ?? '?'} invert={!outIsA} height={380} />;
+  return <PriceChart pool={pool.id} base={tOut?.symbol ?? '?'} quote={tIn?.symbol ?? '?'} invert={!outIsA} height={380} light />;
 }

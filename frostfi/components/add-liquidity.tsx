@@ -1,6 +1,7 @@
 'use client';
 
-import { TransactionError, useLivePool, usePositionActions, useYetiSwap } from '@yetiswap/react';
+import { TransactionError, useYetiSwap } from '@yetiswap/react';
+import { useLivePool, usePositionActions } from '@/lib/chain';
 import { fullRangeTicks, getLiquidityForAmount, priceToTick, type ApiPool } from '@yetiswap/sdk';
 import { useEffect, useMemo, useState } from 'react';
 import { txUrl } from '@/lib/env';

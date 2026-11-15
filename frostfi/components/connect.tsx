@@ -1,10 +1,12 @@
 'use client';
 
-import { useConnectWallet, useCurrentAccount, useCurrentWallet, useDisconnectWallet, useWallets } from '@mysten/dapp-kit';
+import { useConnectWallet, useCurrentWallet, useDisconnectWallet, useWallets } from '@mysten/dapp-kit';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { objectUrl } from '@/lib/env';
+import { demoWallet, useAccount } from '@/lib/chain';
+import { DEMO, objectUrl } from '@/lib/env';
+import { FrostMark } from './logo';
 import { short } from '@/lib/format';
-import { Chevron, Copy, External, Logout } from './icons';
+import { Chevron, Copy, External, Flip, Logout } from './icons';
 import { Modal } from './modal';
 import { useToast } from './toast';
 
@@ -32,6 +34,40 @@ function WalletModal({ onClose }: { onClose: () => void }) {
   const wallets = useWallets();
   const { mutate: connect, isPending, variables } = useConnectWallet();
   const [error, setError] = useState<string>();
+  const [demoBusy, setDemoBusy] = useState(false);
+  if (DEMO) {
+    return (
+      <Modal title="Connect a wallet" onClose={onClose} width={400}>
+        <div style={{ padding: '6px 14px 18px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <button
+            className="wallet-row"
+            disabled={demoBusy}
+            onClick={() => {
+              setDemoBusy(true);
+              setTimeout(() => { demoWallet.connect(); onClose(); }, 700);
+            }}
+          >
+            <span className="wallet-demo-icon"><FrostMark size={22} /></span>
+            <span style={{ flex: 1, textAlign: 'left' }}>
+              <span style={{ display: 'block', fontWeight: 500 }}>Demo wallet</span>
+              <span className="mute" style={{ fontSize: 12 }}>Funded with test balances</span>
+            </span>
+            {demoBusy ? <span className="spinner" /> : <span className="chip chip-ice">Demo</span>}
+          </button>
+          {['Slush', 'Phantom', 'Suiet'].map((name) => (
+            <div key={name} className="wallet-row" style={{ opacity: 0.45 }}>
+              <span className="tok" style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--panel-3)', color: 'var(--dim)' }}>{name[0]}</span>
+              <span style={{ flex: 1, fontWeight: 500 }}>{name}</span>
+              <span className="chip">At launch</span>
+            </div>
+          ))}
+          <p className="mute" style={{ fontSize: 12, margin: '12px 8px 0' }}>
+            This is a preview of FrostFi with simulated markets. Nothing here touches a real chain or real funds.
+          </p>
+        </div>
+      </Modal>
+    );
+  }
   return (
     <Modal title="Connect a wallet" onClose={onClose} width={400}>
       <div style={{ padding: '6px 14px 18px', display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -75,10 +111,10 @@ function WalletModal({ onClose }: { onClose: () => void }) {
 }
 
 export function ConnectButton() {
-  const account = useCurrentAccount();
+  const address = useAccount();
   const open = useConnectModal();
   const { isConnecting } = useCurrentWallet();
-  if (!account) {
+  if (!address) {
     return (
       <button className="btn btn-ice" onClick={open} disabled={isConnecting}>
         {isConnecting ? <span className="spinner" /> : null}
@@ -86,7 +122,7 @@ export function ConnectButton() {
       </button>
     );
   }
-  return <AccountMenu address={account.address} />;
+  return <AccountMenu address={address} />;
 }
 
 export function Avatar({ address, size = 22 }: { address: string; size?: number }) {
@@ -127,7 +163,7 @@ function AccountMenu({ address }: { address: string }) {
             <Avatar address={address} size={34} />
             <div style={{ minWidth: 0 }}>
               <div className="mono" style={{ fontSize: 14 }}>{short(address, 8, 6)}</div>
-              <div className="mute" style={{ fontSize: 12 }}>{currentWallet?.name}</div>
+              <div className="mute" style={{ fontSize: 12 }}>{DEMO ? 'Demo wallet' : currentWallet?.name}</div>
             </div>
           </div>
           <MenuItem
@@ -144,7 +180,12 @@ function AccountMenu({ address }: { address: string }) {
               <External size={16} /> View on explorer
             </a>
           )}
-          <MenuItem onClick={() => { disconnect(); setOpen(false); }}>
+          {DEMO && (
+            <MenuItem onClick={() => { demoWallet.reset(); push({ kind: 'success', title: 'Demo balances reset' }); setOpen(false); }}>
+              <Flip size={16} /> Reset demo balances
+            </MenuItem>
+          )}
+          <MenuItem onClick={() => { if (DEMO) demoWallet.disconnect(); else disconnect(); setOpen(false); }}>
             <Logout size={16} /> Disconnect
           </MenuItem>
         </div>

@@ -1,7 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
-import { ROOT_KEY, useTokens, useVerifiedTokens, useYetiSwap } from '@yetiswap/react';
+import { useTokens, useVerifiedTokens } from '@yetiswap/react';
 import type { ApiToken } from '@yetiswap/sdk';
 import { normalizeStructTag } from '@mysten/sui/utils';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -15,27 +14,6 @@ export const norm = (t: string) => {
 };
 
 const SUI_TYPE = norm('0x2::sui::SUI');
-
-/** Every coin the connected wallet holds, by normalized coin type. Raw units. */
-export function useBalances() {
-  const { sdk, account } = useYetiSwap();
-  return useQuery({
-    // Under ROOT_KEY, so a finished transaction refreshes it with everything else.
-    queryKey: [ROOT_KEY, 'chain', 'balances', account],
-    enabled: !!account,
-    refetchInterval: 15_000,
-    queryFn: async () => {
-      const out: Record<string, bigint> = {};
-      let cursor: string | null | undefined;
-      do {
-        const page = await sdk.client.core.listBalances({ owner: account!, cursor });
-        for (const b of page.balances) out[norm(b.coinType)] = BigInt(b.balance);
-        cursor = page.hasNextPage ? page.cursor : null;
-      } while (cursor);
-      return out;
-    },
-  });
-}
 
 /** Tokens the app knows: verified ones first, then the rest the indexer has seen. */
 export function useTokenList() {
@@ -76,3 +54,27 @@ export function useStored<T>(key: string, initial: T): [T, (v: T) => void] {
 
 /** Slippage in basis points. */
 export const useSlippage = () => useStored<number>('frostfi.slippage', 50);
+
+export { useBalances } from './chain';
+
+export interface SwapSettings {
+  /** Slippage picks itself: tighter for stable pairs. */
+  autoSlippage: boolean;
+  /** Only trade through a single pool. */
+  directOnly: boolean;
+  /** Price impact, in percent, above which a swap needs an extra confirmation. */
+  maxImpact: number;
+  /** Swap straight from the card, without the review step. */
+  expert: boolean;
+  /** SUI kept back for gas when using Max, in SUI. */
+  gasReserve: number;
+}
+export const DEFAULT_SWAP_SETTINGS: SwapSettings = { autoSlippage: true, directOnly: false, maxImpact: 5, expert: false, gasReserve: 0.05 };
+export function useSwapSettings(): [SwapSettings, (patch: Partial<SwapSettings>) => void] {
+  const [s, set] = useStored<SwapSettings>('frostfi.swap.settings', DEFAULT_SWAP_SETTINGS);
+  const merged = { ...DEFAULT_SWAP_SETTINGS, ...s };
+  return [merged, (patch) => set({ ...merged, ...patch })];
+}
+
+/** Coin types picked recently in the token selector, newest first. */
+export const useRecentTokens = () => useStored<string[]>('frostfi.tokens.recent', []);
