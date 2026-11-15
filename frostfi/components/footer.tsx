@@ -1,18 +1,29 @@
 import Link from 'next/link';
-import { Logo } from './logo';
+import { FrostMark } from './logo';
 
 export function Footer() {
   return (
     <footer className="footer">
-      <div className="footer-inner">
-        <Logo size={24} />
-        <nav>
-          <Link href="/swap">Swap</Link>
-          <Link href="/pools">Pools</Link>
-          <Link href="/portfolio">Portfolio</Link>
+      <div className="wrap footer-top">
+        <div className="footer-brand">
+          <FrostMark size={28} />
+          <p className="dim">The zero-friction exchange on Sui.</p>
+        </div>
+        <nav className="footer-cols">
+          <div>
+            <span className="tag">Trade</span>
+            <Link href="/swap">YetiSwap</Link>
+            <Link href="/pools">Pools</Link>
+            <Link href="/portfolio">Portfolio</Link>
+          </div>
+          <div>
+            <span className="tag">Network</span>
+            <a href="https://sui.io" target="_blank" rel="noreferrer">Sui</a>
+            <a href="https://suiscan.xyz" target="_blank" rel="noreferrer">Explorer</a>
+          </div>
         </nav>
-        <span className="footer-note">Powered by YetiSwap · Built on Sui</span>
       </div>
+      <div className="footer-word" aria-hidden="true">FrostFi</div>
     </footer>
   );
 }

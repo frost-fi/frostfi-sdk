@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Geist, Geist_Mono, Gluten } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { createServerApi } from '@yetiswap/react/server';
 import type { YetiSwapConfig } from '@yetiswap/sdk';
@@ -14,6 +14,8 @@ import './app.css';
 
 const sans = Geist({ subsets: ['latin'], variable: '--f-sans' });
 const mono = Geist_Mono({ subsets: ['latin'], variable: '--f-mono' });
+// Lofi's lettering, used only on YetiSwap.
+const lofi = Gluten({ subsets: ['latin'], variable: '--f-lofi', weight: ['600', '800'] });
 
 export const metadata: Metadata = {
   title: { default: 'FrostFi', template: '%s · FrostFi' },
@@ -21,7 +23,7 @@ export const metadata: Metadata = {
   icons: { icon: '/icon.svg' },
 };
 
-export const viewport: Viewport = { themeColor: '#06080d', width: 'device-width', initialScale: 1 };
+export const viewport: Viewport = { themeColor: '#000000', width: 'device-width', initialScale: 1 };
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +35,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     config = undefined;
   }
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
+    <html lang="en" className={`${sans.variable} ${mono.variable} ${lofi.variable}`}>
       <body>
         {config ? (
           <Providers config={config}>

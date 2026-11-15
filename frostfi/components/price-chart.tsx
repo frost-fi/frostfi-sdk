@@ -34,7 +34,7 @@ function Chart({ candles }: { candles: ApiCandle[] }) {
       },
     });
     price.current = instance.addSeries(CandlestickSeries, {
-      upColor: '#3ddc97', downColor: '#ff5c6c', wickUpColor: '#3ddc97', wickDownColor: '#ff5c6c', borderVisible: false,
+      upColor: '#298dff', downColor: '#ff5468', wickUpColor: '#298dff', wickDownColor: '#ff5468', borderVisible: false,
     });
     volume.current = instance.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: '' });
     volume.current.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
@@ -48,7 +48,7 @@ function Chart({ candles }: { candles: ApiCandle[] }) {
     const p = precision(last);
     price.current?.applyOptions({ priceFormat: { type: 'price', precision: p, minMove: 10 ** -p } });
     price.current?.setData(candles.map((c) => ({ time: time(c), open: c.open, high: c.high, low: c.low, close: c.close })));
-    volume.current?.setData(candles.map((c) => ({ time: time(c), value: c.volume_usd, color: c.close >= c.open ? 'rgba(61,220,151,0.18)' : 'rgba(255,92,108,0.18)' })));
+    volume.current?.setData(candles.map((c) => ({ time: time(c), value: c.volume_usd, color: c.close >= c.open ? 'rgba(41,141,255,0.22)' : 'rgba(255,84,104,0.18)' })));
     chart.current?.timeScale().fitContent();
   }, [candles]);
 
@@ -71,7 +71,7 @@ export function PriceChart({ pool, base, quote, invert, height = 360 }: { pool: 
             {base} / {quote}
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-            <span className="mono" style={{ fontSize: 28, fontWeight: 600, letterSpacing: '-0.02em' }}>{last != null ? num(last, 6) : '—'}</span>
+            <span className="mono" style={{ fontSize: 28, fontWeight: 500, letterSpacing: '-0.04em' }}>{last != null ? num(last, 6) : '—'}</span>
             {change != null && (
               <span className={`mono ${change >= 0 ? 'up' : 'down'}`} style={{ fontSize: 13 }}>
                 {change >= 0 ? '+' : ''}

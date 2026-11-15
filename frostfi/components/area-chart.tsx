@@ -6,7 +6,7 @@ export interface Point { t: number; v: number }
 
 /** A small area or bar chart with a hover readout. For overviews: no axes, just the shape and the value under the cursor. */
 export function AreaChart({
-  points, height = 160, format, kind = 'area', color = 'var(--ice)', label,
+  points, height = 160, format, kind = 'area', color = 'var(--sui)', label,
 }: { points: Point[]; height?: number; format: (v: number) => string; kind?: 'area' | 'bars'; color?: string; label?: string }) {
   const id = useId().replace(/:/g, '');
   const [hover, setHover] = useState<number>();

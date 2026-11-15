@@ -1,12 +1,12 @@
 .connect-hero { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 64px 24px; margin-top: 24px; overflow: hidden; }
-.connect-icon { width: 60px; height: 60px; display: grid; place-items: center; border-radius: 18px; color: var(--ice); background: var(--ice-soft); border: 1px solid rgba(143, 216, 255, 0.16); margin-bottom: 10px; }
+.connect-icon { width: 60px; height: 60px; display: grid; place-items: center; border-radius: var(--r-lg); color: var(--ice); background: var(--ice-soft); border: 1px solid rgba(143, 216, 255, 0.16); margin-bottom: 10px; }
 .connect-hero h2 { margin: 0; font-size: 26px; }
 .connect-hero p { margin: 0 0 20px; max-width: 380px; color: var(--dim); }
 .connect-cta { width: auto; padding: 0 28px; }
 
 .portfolio-tabs { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
 .pos-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 14px; }
-.pos-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; transition: border-color 0.2s; }
+.pos-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; transition: border-color 0.2s; }
 .pos-card:hover { border-color: var(--line-2); }
 .pos-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-weight: 600; }
 .pos-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }

@@ -1,24 +1,17 @@
-// The FrostFi mark: a six-armed ice crystal on a frosted tile.
+// The FrostFi mark: a six-armed ice crystal around a Sui-blue core.
 
 export function FrostMark({ size = 32 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="frost-mark">
-      <defs>
-        <linearGradient id="fm-tile" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#c8f4ff" />
-          <stop offset="0.55" stopColor="#7cc8ff" />
-          <stop offset="1" stopColor="#4a7dff" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="9" fill="url(#fm-tile)" />
-      <g fill="none" stroke="#06101f" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="square">
         {[0, 60, 120].map((r) => (
           <g key={r} transform={`rotate(${r} 16 16)`}>
-            <path d="M16 6.5v19" />
-            <path d="M13.2 8.6 16 10.6l2.8-2M13.2 23.4l2.8-2 2.8 2" />
+            <path d="M16 2.5v27" />
+            <path d="M11.8 5.8 16 9.4l4.2-3.6M11.8 26.2l4.2-3.6 4.2 3.6" />
           </g>
         ))}
       </g>
+      <path d="M16 12.6 18.95 14.3v3.4L16 19.4l-2.95-1.7v-3.4z" fill="#298dff" />
     </svg>
   );
 }

@@ -18,22 +18,25 @@ export function Header() {
   const active = (href: string) => (path === href || path.startsWith(`${href}/`) ? 'page' : undefined);
   return (
     <>
-      <header className="header">
-        <Link href="/" aria-label="FrostFi home">
-          <Logo />
-        </Link>
-        <nav className="nav">
-          {LINKS.map((l) => (
-            <Link key={l.href} href={l.href} aria-current={active(l.href)}>
-              {l.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="header-right">
-          <span className="net-pill">
-            <i /> Sui {NETWORK === 'mainnet' ? '' : NETWORK}
-          </span>
-          <ConnectButton />
+      <header className={`header${path === '/' ? ' on-hero' : ''}`}>
+        <div className="header-bar">
+          <Link href="/" aria-label="FrostFi home">
+            <Logo />
+          </Link>
+          <nav className="nav">
+            {LINKS.map((l) => (
+              <Link key={l.href} href={l.href} aria-current={active(l.href)}>
+                {l.label}
+                <span className="nav-chip"><l.icon size={13} /></span>
+              </Link>
+            ))}
+          </nav>
+          <div className="header-right">
+            <span className="net-pill">
+              <i /> SUI {NETWORK === 'mainnet' ? 'MAINNET' : NETWORK.toUpperCase()}
+            </span>
+            <ConnectButton />
+          </div>
         </div>
       </header>
       <nav className="tabbar">
