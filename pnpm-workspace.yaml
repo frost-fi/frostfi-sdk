@@ -1,5 +1,6 @@
 packages:
   - playground
+  - frostfi
   - react
   - react/example
 allowBuilds:
