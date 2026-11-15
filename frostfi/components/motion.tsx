@@ -60,55 +60,60 @@ export function Reveal({ children, delay = 0, className = '', style }: { childre
   );
 }
 
-/** A headline whose words rise out of a mask one after another. */
-export function SplitWords({ text, delay = 0, step = 70, className }: { text: string; delay?: number; step?: number; className?: string }) {
+/** A headline that freezes in: each letter condenses from an icy blur into crisp white. */
+export function FreezeText({ text, delay = 0, step = 28, className }: { text: string; delay?: number; step?: number; className?: string }) {
   const [ref, seen] = useInView<HTMLSpanElement>(0.1);
+  let n = 0;
   return (
-    <span ref={ref} className={`split${seen ? ' in' : ''} ${className ?? ''}`} aria-label={text}>
-      {text.split(' ').map((word, i) => (
-        <span key={i} className="split-mask" aria-hidden="true">
-          <span style={{ transitionDelay: `${delay + i * step}ms` }}>{word}</span>
+    <span ref={ref} className={`freeze${seen ? ' in' : ''} ${className ?? ''}`} aria-label={text}>
+      {text.split(' ').map((word, wi) => (
+        <span key={wi} className="freeze-word" aria-hidden="true">
+          {[...word].map((ch, ci) => (
+            <span key={ci} style={{ transitionDelay: `${delay + n++ * step}ms` }}>{ch}</span>
+          ))}
         </span>
       ))}
     </span>
   );
 }
 
-/** A paragraph that lights up word by word as it scrolls past. */
-export function ScrollWords({ text, className }: { text: string; className?: string }) {
+/** A paragraph that frosts over as it scrolls past: each word sharpens out of an icy haze. */
+export function FreezeWords({ text, className }: { text: string; className?: string }) {
   const [ref, p] = useScrollProgress<HTMLParagraphElement>('through');
   const words = text.split(' ');
-  const lit = p * 1.25 * words.length;
+  const lit = p * 1.3 * words.length;
   return (
     <p ref={ref} className={className}>
-      {words.map((word, i) => (
-        <span key={i} style={{ opacity: Math.max(0.16, Math.min(1, lit - i + 1)) }}>
-          {word}{' '}
-        </span>
-      ))}
+      {words.map((word, i) => {
+        const k = Math.max(0, Math.min(1, lit - i + 1));
+        return (
+          <span key={i} style={{ opacity: 0.12 + k * 0.88, filter: k < 1 ? `blur(${(1 - k) * 6}px)` : undefined, color: k < 1 ? `rgba(159, 208, 255, ${0.6 + k * 0.4})` : undefined }}>
+            {word}{' '}
+          </span>
+        );
+      })}
     </p>
   );
 }
 
-/** Counts up to `value` once in view. */
-export function CountUp({ value, format, duration = 1600 }: { value: number | undefined; format: (v: number) => string; duration?: number }) {
+/** Digits roll into place like an odometer the first time they come into view. */
+export function Roll({ value, format }: { value: number | undefined; format: (v: number) => string }) {
   const [ref, seen] = useInView<HTMLSpanElement>(0.3);
-  const [shown, setShown] = useState(0);
-  useEffect(() => {
-    if (!seen || value == null) return;
-    let frame = 0;
-    const start = performance.now();
-    const tick = (t: number) => {
-      const k = Math.min(1, (t - start) / duration);
-      setShown(value * (1 - (1 - k) ** 4));
-      if (k < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [seen, value, duration]);
+  if (value == null) return <span className="skeleton">$000.0K</span>;
+  const chars = [...format(value)];
   return (
-    <span ref={ref} className={value == null ? 'skeleton' : undefined}>
-      {value == null ? '$000.0K' : format(shown)}
+    <span ref={ref} className={`roll${seen ? ' in' : ''}`} aria-label={format(value)}>
+      {chars.map((ch, i) =>
+        /\d/.test(ch) ? (
+          <span key={i} className="roll-col" aria-hidden="true">
+            <span style={{ transform: seen ? `translateY(-${Number(ch) * 10}%)` : 'translateY(0)', transitionDelay: `${i * 70}ms` }}>
+              {'0123456789'.split('').map((d) => <span key={d}>{d}</span>)}
+            </span>
+          </span>
+        ) : (
+          <span key={i} aria-hidden="true">{ch}</span>
+        ),
+      )}
     </span>
   );
 }

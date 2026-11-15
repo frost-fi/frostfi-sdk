@@ -46,7 +46,7 @@ export function PoolsView() {
       <div className="page-head">
         <div>
           <h1>Pools</h1>
-          <p>Provide liquidity in a price range and earn a share of every trade through it.</p>
+          <p>Concentrated liquidity with dynamic fees. Pick a range, earn from every trade inside it, and earn more when the market heats up.</p>
         </div>
       </div>
 

@@ -7,7 +7,7 @@ export function Footer() {
       <div className="wrap footer-top">
         <div className="footer-brand">
           <FrostMark size={28} />
-          <p className="dim">The zero-friction exchange on Sui.</p>
+          <p className="dim">Dynamic-fee concentrated liquidity on Sui.</p>
         </div>
         <nav className="footer-cols">
           <div>

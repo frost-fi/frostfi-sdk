@@ -64,7 +64,7 @@ h1, h2, h3 { font-weight: 500; letter-spacing: -0.035em; }
 
 /* Mono labels on a grey slab, as on sui.io. */
 .tag { display: inline-block; font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.02em; color: var(--dim); }
-.tag-light, .section-head .tag, .stack-copy > .tag, .numbers-head .tag, .stack-mobile > .tag { padding: 3px 7px; background: var(--panel-3); color: var(--text); }
+.tag-light, .section-head .tag, .stack-copy > .tag, .numbers-head .tag, .stack-mobile > .tag, .manifesto .tag, .cta .tag, .hero-tag { padding: 3px 7px; background: var(--panel-3); color: var(--text); }
 .tag-light { background: #e7e9ee; color: #111; }
 
 /* Corner brackets that frame a surface. */
@@ -89,13 +89,20 @@ h1, h2, h3 { font-weight: 500; letter-spacing: -0.035em; }
 /* ---------- motion ---------- */
 .reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.9s var(--ease), transform 0.9s var(--ease); }
 .reveal.in { opacity: 1; transform: none; }
-.split { display: inline; }
-.split-mask { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: 0.08em; margin-bottom: -0.08em; }
-.split-mask + .split-mask { margin-left: 0.24em; }
-.split-mask > span { display: inline-block; transform: translateY(105%); transition: transform 1.1s var(--ease); }
-.split.in .split-mask > span { transform: none; }
-.frost-text .split-mask > span { background: var(--frost); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.split.frost-text { background: none; color: inherit; }
+/* Letters condense out of an icy haze. */
+.freeze { display: inline; }
+.freeze-word { display: inline-block; white-space: nowrap; }
+.freeze-word + .freeze-word { margin-left: 0.24em; }
+.freeze-word > span { display: inline-block; opacity: 0; filter: blur(14px); transform: translateY(0.18em) scale(1.08); color: #9fd0ff; transition: opacity 0.9s var(--ease), filter 1s var(--ease), transform 1s var(--ease), color 1.4s var(--ease); }
+.freeze.in .freeze-word > span { opacity: 1; filter: blur(0); transform: none; color: inherit; }
+.frost-text .freeze-word > span { background: var(--frost); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.freeze.frost-text { background: none; color: inherit; }
+
+/* Odometer digits. */
+.roll { display: inline-flex; }
+.roll-col { display: inline-block; height: 1em; line-height: 1; overflow: hidden; }
+.roll-col > span { display: flex; flex-direction: column; transition: transform 2s cubic-bezier(0.16, 1, 0.3, 1); }
+.roll-col > span > span { height: 1em; }
 
 /* ---------- layout ---------- */
 .shell { min-height: 100dvh; display: flex; flex-direction: column; }
@@ -261,5 +268,5 @@ h1, h2, h3 { font-weight: 500; letter-spacing: -0.035em; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
-  .reveal, .split-mask > span { opacity: 1; transform: none; }
+  .reveal, .freeze-word > span { opacity: 1; transform: none; filter: none; }
 }

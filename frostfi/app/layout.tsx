@@ -19,7 +19,7 @@ const lofi = Gluten({ subsets: ['latin'], variable: '--f-lofi', weight: ['600', 
 
 export const metadata: Metadata = {
   title: { default: 'FrostFi', template: '%s · FrostFi' },
-  description: 'Swap, provide liquidity and track your positions on Sui.',
+  description: 'FrostFi is a dynamic-fee concentrated-liquidity AMM on Sui. Deeper books for traders, more yield for LPs.',
   icons: { icon: '/icon.svg' },
 };
 
