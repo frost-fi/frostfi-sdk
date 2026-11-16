@@ -67,6 +67,8 @@ export interface ApiPosition {
   liquidity: string;
   status: 'open' | 'closed' | 'burned';
   opened_at: number;
+  /** The transaction that opened the position. Positions opened together, like the bins of one deposit, share it. */
+  group: string;
   /** Set once burned: this is the object that collects its fees and rewards. */
   burned_position_id: string | null;
   in_range: boolean;

@@ -124,6 +124,27 @@ describe('adding liquidity', () => {
   });
 });
 
+describe('position batches', () => {
+  const sdk = new YetiSwapSDK({ client: {} as never, config });
+  const pool = { id: id(7), coinTypeA: BETA, coinTypeB: ALPHA, sqrtPrice: 1n << 64n, feeRate: 2500, tickSpacing: 60, liquidity: 0n, reserveA: 0n, reserveB: 0n, paused: false, currentTick: 0 };
+  const bins = [-180, -60, 60].map((t) => ({ position: id(100 + t + 200), tickLower: t, tickUpper: t + 120, liquidity: 1_000_000n }));
+
+  it('opens every bin in one transaction', () => {
+    const tx = sdk.buildOpenPositions(pool, bins.map((b) => ({ tickLower: b.tickLower, tickUpper: b.tickUpper, amount: 1_000n, fixAmountA: b.tickLower >= 0 })));
+    expect(targets(tx)).toEqual(Array(3).fill('pool_script::open_position_with_liquidity'));
+  });
+
+  it('closes every position in one transaction, collecting rewards first', () => {
+    const tx = sdk.buildClosePositions(pool, { positions: bins, rewardCoins: [GAMMA] });
+    expect(targets(tx)).toEqual(bins.flatMap(() => ['pool_script::collect_reward', 'pool_script::close_position']));
+  });
+
+  it('collects from every position in one transaction', () => {
+    const tx = sdk.buildCollectMany(pool, { positions: bins.map((b) => b.position) });
+    expect(targets(tx)).toEqual(Array(3).fill('pool_script::collect_fee'));
+  });
+});
+
 describe('errors', () => {
   it('names our aborts', () => {
     expect(decodeAbort('router', 6)?.name).toBe('EAmountLimitExceeded');

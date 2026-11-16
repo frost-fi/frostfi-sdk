@@ -235,13 +235,34 @@ export function positions(): ApiPosition[] {
     const shareA = inRange ? 0.5 : 1;
     return {
       id: `0x${hex(`pos-${i}`)}`, pool_id: p.id, owner: DEMO_ACCOUNT, tick_lower: centre - w, tick_upper: centre + w,
-      liquidity: BigInt(Math.round(valueUsd * 1e9)).toString(), status: 'open', opened_at: now() - (12 + i * 5) * DAY, burned_position_id: null, in_range: inRange,
+      liquidity: BigInt(Math.round(valueUsd * 1e9)).toString(), status: 'open', opened_at: now() - (12 + i * 5) * DAY, group: `0x${hex(`grp-${i}`)}`, burned_position_id: null, in_range: inRange,
       amount_a: BigInt(Math.round(((valueUsd * shareA) / s.a.price_usd!) * 10 ** s.a.decimals!)).toString(),
       amount_b: BigInt(Math.round(((valueUsd * (1 - shareA)) / s.b.price_usd!) * 10 ** s.b.decimals!)).toString(),
       value_usd: valueUsd,
     };
   };
-  return [make(0, true, 18_402.1, 12), make(7, true, 6_408.3, 30), make(6, false, 2_115.75, 15)];
+  // A seven-bin Curve deposit on SUI / USDC: USDC below the price, SUI above, both in the active bin.
+  const curve = (i: number, n: number, total: number, widthMul: number): ApiPosition[] => {
+    const s = SEEDS[i], p = POOLS[i];
+    const w = s.spacing * widthMul;
+    const active = Math.floor(tickOf(rawPrice(s)) / w) * w;
+    const half = Math.floor(n / 2);
+    const weights = Array.from({ length: n }, (_, k) => Math.exp(-(((k - half) / (half || 1)) ** 2) * 1.6));
+    const sum = weights.reduce((a, b) => a + b, 0);
+    return weights.map((wt, k) => {
+      const lower = active + (k - half) * w, side = k < half ? 'B' : k > half ? 'A' : 'AB';
+      const v = (total * wt) / sum, shareA = side === 'A' ? 1 : side === 'B' ? 0 : 0.5;
+      return {
+        id: `0x${hex(`bin-${i}-${k}`)}`, pool_id: p.id, owner: DEMO_ACCOUNT, tick_lower: lower, tick_upper: lower + w,
+        liquidity: BigInt(Math.round(v * 1e9)).toString(), status: 'open', opened_at: now() - 3 * DAY, group: `0x${hex(`grp-bins-${i}`)}`, burned_position_id: null,
+        in_range: side === 'AB',
+        amount_a: BigInt(Math.round(((v * shareA) / s.a.price_usd!) * 10 ** s.a.decimals!)).toString(),
+        amount_b: BigInt(Math.round(((v * (1 - shareA)) / s.b.price_usd!) * 10 ** s.b.decimals!)).toString(),
+        value_usd: v,
+      };
+    });
+  };
+  return [...curve(0, 7, 9_840.5, 2), make(0, true, 18_402.1, 12), make(7, true, 6_408.3, 30), make(6, false, 2_115.75, 15)];
 }
 
 export const BALANCES: Record<string, number> = { SUI: 2_840.5, USDC: 12_450.2, USDT: 1_200, DEEP: 18_400, WAL: 3_210, LOFI: 920_000, WBTC: 0.042, WETH: 0.8, FROST: 4_100, NS: 0 };

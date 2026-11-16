@@ -16,44 +16,57 @@ import { BALANCES, DEMO_ACCOUNT, TOKENS } from './demo-data';
 import { DEMO } from './env';
 
 // ---------- the demo wallet ----------
-type Wallet = { connected: boolean; balances: Record<string, bigint>; positions: ApiPosition[] };
+type Wallet = { connected: boolean; balances: Record<string, bigint>; positions: ApiPosition[]; closed: string[] };
 const KEY = 'frostfi.demo.wallet';
 const listeners = new Set<() => void>();
 const typeOf = (sym: string) => TOKENS[sym as keyof typeof TOKENS].coin_type;
 const initialBalances = () =>
   Object.fromEntries(Object.entries(BALANCES).map(([sym, v]) => [typeOf(sym), BigInt(Math.round(v * 10 ** TOKENS[sym as keyof typeof TOKENS].decimals!))]));
-let wallet: Wallet = { connected: false, balances: initialBalances(), positions: [] };
+let wallet: Wallet = { connected: false, balances: initialBalances(), positions: [], closed: [] };
 let loaded = false;
 
 function load() {
   if (loaded || typeof window === 'undefined') return;
   loaded = true;
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { connected: boolean; balances: Record<string, string>; positions?: ApiPosition[] } | null;
-    if (raw) wallet = { connected: raw.connected, balances: { ...initialBalances(), ...Object.fromEntries(Object.entries(raw.balances).map(([k, v]) => [k, BigInt(v)])) }, positions: raw.positions ?? [] };
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { connected: boolean; balances: Record<string, string>; positions?: ApiPosition[]; closed?: string[] } | null;
+    if (raw) wallet = { connected: raw.connected, balances: { ...initialBalances(), ...Object.fromEntries(Object.entries(raw.balances).map(([k, v]) => [k, BigInt(v)])) }, positions: (raw.positions ?? []).map((p) => ({ ...p, group: p.group ?? p.id })), closed: raw.closed ?? [] };
   } catch {}
 }
 function save(next: Wallet) {
   wallet = next;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ connected: next.connected, positions: next.positions, balances: Object.fromEntries(Object.entries(next.balances).map(([k, v]) => [k, v.toString()])) }));
+    localStorage.setItem(KEY, JSON.stringify({ connected: next.connected, positions: next.positions, closed: next.closed, balances: Object.fromEntries(Object.entries(next.balances).map(([k, v]) => [k, v.toString()])) }));
   } catch {}
   listeners.forEach((l) => l());
 }
 const subscribe = (l: () => void) => (listeners.add(l), () => listeners.delete(l));
-const SERVER: Wallet = { connected: false, balances: {}, positions: [] };
+const SERVER: Wallet = { connected: false, balances: {}, positions: [], closed: [] };
 function useWallet() {
   return useSyncExternalStore(subscribe, () => (load(), wallet), () => SERVER);
 }
 export const demoWallet = {
   connect: () => save({ ...wallet, connected: true }),
   disconnect: () => save({ ...wallet, connected: false }),
-  reset: () => save({ connected: true, balances: initialBalances(), positions: [] }),
+  reset: () => save({ connected: true, balances: initialBalances(), positions: [], closed: [] }),
   /** Records positions opened in the demo and takes their deposits from the balances. */
   addPositions: (list: ApiPosition[], spend: Record<string, bigint>) => {
     const b = { ...wallet.balances };
     for (const [coin, amt] of Object.entries(spend)) b[coin] = (b[coin] ?? 0n) - amt;
     save({ ...wallet, balances: b, positions: [...list, ...wallet.positions] });
+  },
+  /** Closes positions in the demo and pays their coins back to the balances. */
+  closePositions: (ids: string[], credit: Record<string, bigint>) => {
+    const b = { ...wallet.balances };
+    for (const [coin, amt] of Object.entries(credit)) b[coin] = (b[coin] ?? 0n) + amt;
+    const gone = new Set(ids);
+    save({ ...wallet, balances: b, positions: wallet.positions.filter((p) => !gone.has(p.id)), closed: [...new Set([...wallet.closed, ...ids])] });
+  },
+  /** Pays collected fees and rewards into the balances. */
+  credit: (credit: Record<string, bigint>) => {
+    const b = { ...wallet.balances };
+    for (const [coin, amt] of Object.entries(credit)) b[coin] = (b[coin] ?? 0n) + amt;
+    save({ ...wallet, balances: b });
   },
 };
 const move = (coinIn: string, amountIn: bigint, coinOut: string, amountOut: bigint) => {
@@ -194,7 +207,7 @@ export const useSwap: () => { swap: (p: { trade: Trade; slippageBps: number }) =
 
 function usePositionActionsDemo(_pool: PoolRef | undefined) {
   const [isPending, setPending] = useState(false);
-  const run = useCallback(async () => {
+  const run = useCallback(async (..._args: unknown[]) => {
     setPending(true);
     try {
       await pause();
@@ -203,7 +216,7 @@ function usePositionActionsDemo(_pool: PoolRef | undefined) {
       setPending(false);
     }
   }, []);
-  return useMemo(() => ({ open: run, add: run, remove: run, collect: run, close: run, burn: run, isPending }), [run, isPending]);
+  return useMemo(() => ({ open: run, add: run, remove: run, collect: run, close: run, burn: run, openMany: run, collectMany: run, closeMany: run, isPending }), [run, isPending]);
 }
 export const usePositionActions = (DEMO ? usePositionActionsDemo : usePositionActionsChain) as typeof usePositionActionsChain;
 
@@ -236,6 +249,12 @@ export const usePendingRewards = (DEMO ? usePendingRewardsDemo : usePendingRewar
 export function useDemoPositions(): ApiPosition[] {
   const w = useWallet();
   return DEMO && w.connected ? w.positions : [];
+}
+
+/** Ids of positions closed in this browser's demo wallet, including seeded ones. */
+export function useDemoClosed(): Set<string> {
+  const w = useWallet();
+  return useMemo(() => new Set(w.closed), [w.closed]);
 }
 
 export const newDemoId = () => `0x${Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('')}`;

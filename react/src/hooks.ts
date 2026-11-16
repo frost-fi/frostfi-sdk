@@ -238,6 +238,14 @@ export function usePositionActions(pool: PoolRef | undefined) {
       transaction.mutateAsync(async () => sdk.buildCollect(await live(), params)),
     close: (params: Range & { position: string; liquidity: bigint; rewardCoins?: string[] }) =>
       transaction.mutateAsync(async () => sdk.buildClosePosition(await live(), params)),
+    /** Opens one position per range in a single transaction: one wallet approval for a multi-bin deposit. */
+    openMany: (ranges: (Range & { amount: bigint; fixAmountA: boolean })[]) =>
+      transaction.mutateAsync(async () => sdk.buildOpenPositions(await live(), ranges)),
+    collectMany: (params: { positions: string[]; rewardCoins?: string[] }) =>
+      transaction.mutateAsync(async () => sdk.buildCollectMany(await live(), params)),
+    /** Closes several positions in a single transaction. */
+    closeMany: (params: { positions: { position: string; tickLower: number; tickUpper: number; liquidity: bigint }[]; rewardCoins?: string[]; slippageBps?: number }) =>
+      transaction.mutateAsync(async () => sdk.buildClosePositions(await live(), params)),
     burn: (position: string) => transaction.mutateAsync(async () => buildBurnPosition(sdk.config, { pool: await live(), position })),
   };
 }

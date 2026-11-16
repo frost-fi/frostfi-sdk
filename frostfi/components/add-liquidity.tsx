@@ -160,24 +160,22 @@ export function AddLiquidity({ pool }: { pool: ApiPool }) {
   const execute = async () => {
     const list = funded;
     setRun({ bins: list, done: 0, value });
-    const opened: ApiPosition[] = [];
     try {
-      for (let i = 0; i < list.length; i++) {
-        const b = list[i];
-        const fixA = b.amountA > 0n;
-        const digest = await actions.open({ tickLower: b.lower, tickUpper: b.upper, amount: fixA ? b.amountA : b.amountB, fixAmountA: fixA, slippageBps: slippage });
-        void digest;
-        if (DEMO) {
+      // Every bin opens in one transaction: one wallet approval, and either all positions open or none do.
+      const digest = await actions.openMany(
+        list.map((b) => ({ tickLower: b.lower, tickUpper: b.upper, amount: b.amountA > 0n ? b.amountA : b.amountB, fixAmountA: b.amountA > 0n, slippageBps: slippage })),
+      );
+      if (DEMO) {
+        const opened = list.map((b): ApiPosition => {
           const v = (Number(b.amountA) / 10 ** dA) * (A.price_usd ?? 0) + (Number(b.amountB) / 10 ** dB) * (B.price_usd ?? 0);
-          opened.push({
+          return {
             id: newDemoId(), pool_id: pool.id, owner: account!, tick_lower: b.lower, tick_upper: b.upper, liquidity: BigInt(Math.round(v * 1e9)).toString(),
-            status: 'open', opened_at: Date.now(), burned_position_id: null, in_range: b.side === 'AB', amount_a: b.amountA.toString(), amount_b: b.amountB.toString(), value_usd: v,
-          });
-        }
-        setRun((r) => (r ? { ...r, done: i + 1 } : r));
+            status: 'open', opened_at: Date.now(), group: digest, burned_position_id: null, in_range: b.side === 'AB', amount_a: b.amountA.toString(), amount_b: b.amountB.toString(), value_usd: v,
+          };
+        });
+        demoWallet.addPositions(opened, { [A.coin_type]: needA, [B.coin_type]: needB });
       }
-      if (DEMO) demoWallet.addPositions(opened, { [A.coin_type]: needA, [B.coin_type]: needB });
-      setRun((r) => (r ? { ...r, finished: true } : r));
+      setRun((r) => (r ? { ...r, done: list.length, finished: true } : r));
       setAmtA('');
       setAmtB('');
     } catch (e) {
@@ -337,13 +335,13 @@ export function AddLiquidity({ pool }: { pool: ApiPool }) {
               </div>
             ) : (
               <>
-                <div className="lb-run-bar"><i style={{ width: `${(run.done / run.bins.length) * 100}%` }} /></div>
+                <div className={`lb-run-bar${!run.done && !run.error ? " busy" : ""}`}><i style={{ width: `${(run.done / run.bins.length) * 100}%` }} /></div>
                 <div className="lb-run-list">
                   {run.bins.map((b, i) => {
-                    const state = i < run.done ? 'done' : i === run.done && !run.error ? 'active' : i === run.done && run.error ? 'bad' : '';
+                    const state = run.error ? 'bad' : i < run.done ? 'done' : 'active';
                     return (
                       <div key={i} className={`lb-run-item ${state}`}>
-                        <span className="step-dot">{state === 'done' ? <Check size={13} /> : state === 'active' ? <span className="spinner" /> : state === 'bad' ? <Alert size={13} /> : i + 1}</span>
+                        <span className="step-dot">{state === 'done' ? <Check size={13} /> : state === 'active' ? <span className="spinner" /> : <Alert size={13} />}</span>
                         <span className="mono">{num(tickPrice(b.lower, dA, dB), 5)} – {num(tickPrice(b.upper, dA, dB), 5)}</span>
                         <span className={`chip ${b.side === 'A' ? 'chip-ice' : b.side === 'B' ? 'lb-chip-b' : 'chip-up'}`}>{b.side === 'AB' ? `${A.symbol}+${B.symbol}` : b.side === 'A' ? A.symbol : B.symbol}</span>
                       </div>
@@ -356,7 +354,7 @@ export function AddLiquidity({ pool }: { pool: ApiPool }) {
                     <button className="btn btn-line btn-lg" onClick={() => setRun(undefined)}>Close</button>
                   </>
                 ) : (
-                  <p className="mute" style={{ fontSize: 12.5, margin: '4px 0 0' }}>{DEMO ? 'Simulated: no wallet prompts in the demo.' : 'Approve each position in your wallet.'}</p>
+                  <p className="mute" style={{ fontSize: 12.5, margin: '4px 0 0' }}>{DEMO ? 'Simulated: no wallet prompt in the demo.' : `One approval opens all ${run.bins.length > 1 ? `${run.bins.length} positions` : 'of it'}. Either every position opens or none do.`}</p>
                 )}
               </>
             )}

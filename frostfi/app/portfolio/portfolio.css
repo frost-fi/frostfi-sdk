@@ -14,3 +14,31 @@
 .pos-grid b { font-weight: 600; font-size: 18px; letter-spacing: -0.02em; }
 .pos-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 @media (max-width: 600px) { .pos-grid { grid-template-columns: 1fr 1fr; } }
+
+/* Grouped positions: the bins of one deposit, or everything in one pool. */
+.pg-head { display: flex; flex-direction: column; gap: 6px; }
+.pg-shape { display: flex; align-items: flex-end; gap: 3px; height: 54px; padding: 0 2px; border-bottom: 1px solid var(--line); }
+.pg-bar { flex: 1; min-width: 4px; border-radius: 2px 2px 0 0; opacity: 0.85; transition: height 0.4s var(--ease), opacity 0.2s; }
+.pg-card:hover .pg-bar, .pos-card.pg:hover .pg-bar { opacity: 1; }
+.s-A { background: var(--sui); }
+.s-B { background: #7b6cff; }
+.s-AB { background: linear-gradient(180deg, var(--sui), #7b6cff); }
+.pg-legend { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; color: var(--mute); }
+.pg-key { display: inline-flex; align-items: center; gap: 5px; }
+.pg-key i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-left: 6px; }
+.pg-toggle { padding-left: 4px; }
+.pg-close { color: var(--down, #ff6b6b); }
+.pg-bins { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; margin-top: -4px; }
+.pg-bin { display: grid; grid-template-columns: 10px minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 0.8fr) auto; align-items: center; gap: 12px; padding: 8px 10px 8px 12px; font-size: 13px; border-top: 1px solid var(--line); }
+.pg-bin:first-child { border-top: 0; }
+.pg-bin:hover { background: var(--panel-2, rgba(255, 255, 255, 0.02)); }
+.pg-dot { width: 8px; height: 8px; border-radius: 2px; }
+.pg-bin-range, .pg-bin-hold { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-bin-hold { color: var(--dim); }
+.pg-bin-value { text-align: right; }
+.pg-close-out { border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--sui-2); font: inherit; font-size: 13px; padding: 10px; cursor: pointer; }
+.pg-close-out:hover:not(:disabled) { background: var(--ice-soft); }
+@media (max-width: 600px) {
+  .pg-bin { grid-template-columns: 10px minmax(0, 1fr) auto auto; }
+  .portfolio-tabs { flex-wrap: wrap; }
+}

@@ -195,6 +195,39 @@ export class YetiSwapSDK {
     const slippage = params.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
     return buildClosePosition(this.config, { pool, position: params.position, rewardCoins: params.rewardCoins, minAmountA: subSlippage(amountA, slippage), minAmountB: subSlippage(amountB, slippage) }, tx);
   }
+
+  /**
+   * Opens several positions in one pool in a single transaction, so a multi-bin deposit takes one wallet
+   * approval. Each range gets its own position, with the same price bound as `buildOpenPosition`. Either every
+   * position opens or none does.
+   */
+  buildOpenPositions(
+    pool: PoolState,
+    ranges: { tickLower: number; tickUpper: number; amount: bigint; fixAmountA: boolean; slippageBps?: number }[],
+    tx = new Transaction(),
+  ): Transaction {
+    for (const range of ranges) this.buildOpenPosition(pool, range, tx);
+    return tx;
+  }
+
+  /** Collects fees and rewards from several positions in one pool in a single transaction. */
+  buildCollectMany(pool: PoolRef, params: { positions: string[]; rewardCoins?: string[] }, tx = new Transaction()): Transaction {
+    for (const position of params.positions) this.buildCollect(pool, { position, rewardCoins: params.rewardCoins }, tx);
+    return tx;
+  }
+
+  /**
+   * Closes several positions in one pool in a single transaction: each one's rewards, fees and liquidity come
+   * back and the position is deleted. Either all of them close or none do.
+   */
+  buildClosePositions(
+    pool: PoolState,
+    params: { positions: { position: string; tickLower: number; tickUpper: number; liquidity: bigint }[]; rewardCoins?: string[]; slippageBps?: number },
+    tx = new Transaction(),
+  ): Transaction {
+    for (const p of params.positions) this.buildClosePosition(pool, { ...p, rewardCoins: params.rewardCoins, slippageBps: params.slippageBps }, tx);
+    return tx;
+  }
 }
 
 function isExceeded(trade: Trade): boolean {

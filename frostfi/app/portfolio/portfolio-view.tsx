@@ -1,16 +1,16 @@
 'use client';
 
 import { TransactionError, useAccountSwaps, usePools, usePositions, useYetiSwap } from '@yetiswap/react';
-import { useDemoPositions, usePendingRewards, usePositionActions } from '@/lib/chain';
+import { demoWallet, useDemoClosed, useDemoPositions, usePendingRewards, usePositionActions } from '@/lib/chain';
 import type { ApiPool, ApiPosition } from '@yetiswap/sdk';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Avatar, useConnectModal } from '@/components/connect';
-import { Plus, Wallet } from '@/components/icons';
+import { Chevron, Plus, Wallet } from '@/components/icons';
 import { Modal } from '@/components/modal';
 import { PairIcons, TokenIcon } from '@/components/token-icon';
 import { useToast } from '@/components/toast';
-import { txUrl } from '@/lib/env';
+import { DEMO, txUrl } from '@/lib/env';
 import { ago, amount, feePct, num, short, tickPrice, usd } from '@/lib/format';
 import { norm, useBalances, useSlippage, useTokenList } from '@/lib/hooks';
 
@@ -52,7 +52,11 @@ function RemoveModal({ position, pool, onClose }: { position: ApiPosition; pool:
     const range = { position: position.id, tickLower: position.tick_lower, tickUpper: position.tick_upper, slippageBps: slippage };
     const ok =
       share === 100
-        ? await act('Close position', () => actions.close({ ...range, liquidity: BigInt(position.liquidity), rewardCoins }), 'Position closed')
+        ? await act('Close position', async () => {
+            const digest = await actions.close({ ...range, liquidity: BigInt(position.liquidity), rewardCoins });
+            if (DEMO) demoWallet.closePositions([position.id], { [pool.token_a.coin_type]: BigInt(position.amount_a), [pool.token_b.coin_type]: BigInt(position.amount_b) });
+            return digest;
+          }, 'Position closed')
         : await act(`Remove ${share}%`, () => actions.remove({ ...range, liquidity }), 'Liquidity removed');
     if (ok) onClose();
   };
@@ -88,77 +92,189 @@ function RemoveModal({ position, pool, onClose }: { position: ApiPosition; pool:
   );
 }
 
-function PositionCard({ position, pool }: { position: ApiPosition; pool: ApiPool }) {
+type Pending = { feeA: bigint; feeB: bigint; rewards: bigint[] };
+
+/** Reads one position's pending fees and hands them up, so a group can add them together. */
+function FeeProbe({ pool, id, onData }: { pool: ApiPool; id: string; onData: (id: string, d: Pending | undefined) => void }) {
   const ref = useMemo(() => ({ id: pool.id, coinTypeA: pool.token_a.coin_type, coinTypeB: pool.token_b.coin_type }), [pool]);
-  const pending = usePendingRewards(position.status === 'open' ? ref : undefined, position.id);
+  const { data } = usePendingRewards(ref, id);
+  useEffect(() => onData(id, data), [id, data, onData]);
+  return null;
+}
+
+const sum = (xs: bigint[]) => xs.reduce((a, b) => a + b, 0n);
+const sideOf = (p: ApiPosition) => (p.in_range ? 'AB' : BigInt(p.amount_a) > 0n ? 'A' : 'B');
+
+/** The bins of a group as bars: height is value, colour is what the bin holds. */
+function Shape({ positions }: { positions: ApiPosition[] }) {
+  const max = Math.max(...positions.map((p) => p.value_usd ?? 0), 1e-9);
+  return (
+    <div className="pg-shape" aria-hidden="true">
+      {positions.map((p) => (
+        <i key={p.id} className={`pg-bar s-${sideOf(p)}`} style={{ height: `${Math.max(8, ((p.value_usd ?? 0) / max) * 100)}%` }} />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Positions shown together: the bins of one deposit, or everything in one pool. Collect and close act on all of
+ * them in a single transaction.
+ */
+function GroupCard({ positions, pool, label }: { positions: ApiPosition[]; pool: ApiPool; label: string }) {
+  const ref = useMemo(() => ({ id: pool.id, coinTypeA: pool.token_a.coin_type, coinTypeB: pool.token_b.coin_type }), [pool]);
   const actions = usePositionActions(ref);
   const act = useAct();
-  const [removing, setRemoving] = useState(false);
-  const fees = pending.data;
-  const hasFees = !!fees && (fees.feeA > 0n || fees.feeB > 0n || fees.rewards.some((r) => r > 0n));
-  const burned = position.status === 'burned';
+  const [slippage] = useSlippage();
+  const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState<ApiPosition>();
+  const [fees, setFees] = useState<Record<string, Pending | undefined>>({});
+  const onData = useCallback((id: string, d: Pending | undefined) => setFees((f) => (f[id] === d ? f : { ...f, [id]: d })), []);
+
+  const { token_a: A, token_b: B } = pool;
+  const bins = useMemo(() => [...positions].sort((x, y) => x.tick_lower - y.tick_lower), [positions]);
+  const live = bins.filter((p) => p.status === 'open');
+  const outOfRange = live.filter((p) => !p.in_range);
+  const multi = bins.length > 1;
+  const value = bins.reduce((s, p) => s + (p.value_usd ?? 0), 0);
+  const holdA = sum(bins.map((p) => BigInt(p.amount_a)));
+  const holdB = sum(bins.map((p) => BigInt(p.amount_b)));
+  const known = live.every((p) => fees[p.id]);
+  const feeA = sum(live.map((p) => fees[p.id]?.feeA ?? 0n));
+  const feeB = sum(live.map((p) => fees[p.id]?.feeB ?? 0n));
+  const rewards = pool.rewards.map((r, i) => ({ ...r, amount: sum(live.map((p) => fees[p.id]?.rewards[i] ?? 0n)) }));
+  const hasFees = feeA > 0n || feeB > 0n || rewards.some((r) => r.amount > 0n);
+  const inRange = live.some((p) => p.in_range);
+  const lower = Math.min(...bins.map((p) => p.tick_lower));
+  const upper = Math.max(...bins.map((p) => p.tick_upper));
+  const rewardCoins = pool.rewards.map((r) => r.coin_type);
+  const plural = (n: number) => (n === 1 ? 'position' : 'positions');
+
+  const collectAll = () =>
+    act(`Collect from ${live.length} ${plural(live.length)}`, async () => {
+      const digest = await actions.collectMany({ positions: live.map((p) => p.id), rewardCoins });
+      if (DEMO) demoWallet.credit({ [A.coin_type]: feeA, [B.coin_type]: feeB });
+      return digest;
+    }, 'Fees collected');
+
+  const closeAll = (list: ApiPosition[]) =>
+    act(`Close ${list.length} ${plural(list.length)}`, async () => {
+      const digest = await actions.closeMany({
+        positions: list.map((p) => ({ position: p.id, tickLower: p.tick_lower, tickUpper: p.tick_upper, liquidity: BigInt(p.liquidity) })),
+        rewardCoins,
+        slippageBps: slippage,
+      });
+      if (DEMO) {
+        const pick = (k: 'amount_a' | 'amount_b', f: 'feeA' | 'feeB') => sum(list.map((p) => BigInt(p[k]) + (fees[p.id]?.[f] ?? 0n)));
+        demoWallet.closePositions(list.map((p) => p.id), { [A.coin_type]: pick('amount_a', 'feeA'), [B.coin_type]: pick('amount_b', 'feeB') });
+      }
+      return digest;
+    }, list.length > 1 ? `${list.length} positions closed` : 'Position closed');
+
+  const burned = live.length === 0;
+  const edge = (t: number, e: string) => (Math.abs(t) >= MAX_TICK_EDGE ? e : num(tickPrice(t, A.decimals, B.decimals), 5));
+
   return (
-    <div className="pos-card">
+    <div className={`pos-card${multi ? ' pg' : ''}`}>
+      {live.map((p) => <FeeProbe key={p.id} pool={pool} id={p.id} onData={onData} />)}
       <div className="pos-top">
         <Link href={`/pools/${pool.id}`} className="pool-cell">
-          <PairIcons a={pool.token_a} b={pool.token_b} size={30} />
+          <PairIcons a={A} b={B} size={30} />
           <span>
-            <span style={{ fontWeight: 600, display: 'block' }}>{pool.token_a.symbol} / {pool.token_b.symbol}</span>
-            <span className="mute mono" style={{ fontSize: 12 }}>{feePct(pool.fee_rate)} · {short(position.id)}</span>
+            <span style={{ fontWeight: 600, display: 'block' }}>{A.symbol} / {B.symbol}</span>
+            <span className="mute mono" style={{ fontSize: 12 }}>{feePct(pool.fee_rate)} · {multi ? label : short(bins[0].id)}</span>
           </span>
         </Link>
-        {burned ? (
-          <span className="chip chip-warn" title="Liquidity in a burned position is locked for good. Fees can still be collected.">Locked</span>
-        ) : position.in_range ? (
-          <span className="chip chip-up"><span className="dot" /> In range</span>
-        ) : (
-          <span className="chip chip-down"><span className="dot" /> Out of range</span>
-        )}
+        <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+          {multi && <span className="chip">{bins.length} bins</span>}
+          {burned ? (
+            <span className="chip chip-warn" title="Liquidity in a burned position is locked for good. Fees can still be collected.">Locked</span>
+          ) : inRange ? (
+            <span className="chip chip-up"><span className="dot" /> In range</span>
+          ) : (
+            <span className="chip chip-down"><span className="dot" /> Out of range</span>
+          )}
+        </span>
       </div>
+
+      {multi && (
+        <div className="pg-head">
+          <Shape positions={bins} />
+          <div className="pg-legend mono">
+            <span>{edge(lower, '0')}</span>
+            <span className="pg-key"><i className="s-B" />{B.symbol}<i className="s-AB" />both<i className="s-A" />{A.symbol}</span>
+            <span>{edge(upper, '∞')}</span>
+          </div>
+        </div>
+      )}
+
       <div className="pos-grid">
-        <div><span className="label">Value</span><b className="mono">{usd(position.value_usd)}</b></div>
-        <div><span className="label">Range</span><b className="mono" style={{ fontSize: 14 }}>{rangeText(position, pool)}</b></div>
+        <div><span className="label">Value</span><b className="mono">{usd(value)}</b></div>
+        <div><span className="label">Range</span><b className="mono" style={{ fontSize: 14 }}>{edge(lower, '0')} – {edge(upper, '∞')}</b></div>
         <div>
           <span className="label">Holding</span>
           <span className="mono" style={{ fontSize: 13.5 }}>
-            {amount(position.amount_a, pool.token_a.decimals, 5)} {pool.token_a.symbol}
-            <br />
-            {amount(position.amount_b, pool.token_b.decimals, 5)} {pool.token_b.symbol}
+            {amount(holdA, A.decimals, 5)} {A.symbol}<br />{amount(holdB, B.decimals, 5)} {B.symbol}
           </span>
         </div>
         <div>
           <span className="label">Unclaimed fees</span>
           <span className="mono" style={{ fontSize: 13.5 }}>
-            {burned ? '—' : fees ? (
+            {burned ? '—' : known ? (
               <>
-                {amount(fees.feeA, pool.token_a.decimals, 4)} {pool.token_a.symbol}
-                <br />
-                {amount(fees.feeB, pool.token_b.decimals, 4)} {pool.token_b.symbol}
+                {amount(feeA, A.decimals, 4)} {A.symbol}<br />{amount(feeB, B.decimals, 4)} {B.symbol}
+                {rewards.filter((r) => r.amount > 0n).map((r) => <span key={r.coin_type} className="up" style={{ display: 'block' }}>+{amount(r.amount, r.decimals ?? 9, 3)} {r.symbol}</span>)}
               </>
-            ) : (
-              <span className="skeleton">0.0000 XXX</span>
-            )}
+            ) : <span className="skeleton">0.0000 XXX</span>}
           </span>
         </div>
       </div>
+
       {!burned && (
         <div className="pos-actions">
-          <button
-            className="btn btn-sm"
-            disabled={!hasFees || actions.isPending}
-            onClick={() => act('Collect fees', () => actions.collect({ position: position.id, rewardCoins: pool.rewards.map((r) => r.coin_type) }), 'Fees collected')}
-          >
-            Collect
-          </button>
-          <Link className="btn btn-sm" href={`/pools/${pool.id}`}>
-            <Plus size={14} /> Add
-          </Link>
-          <button className="btn btn-sm" onClick={() => setRemoving(true)} disabled={actions.isPending}>
-            Remove
-          </button>
+          {multi && (
+            <button className="btn btn-sm btn-ghost pg-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {open ? 'Hide bins' : 'Show bins'} <Chevron size={14} style={{ transform: open ? 'rotate(180deg)' : undefined }} />
+            </button>
+          )}
+          <span style={{ flex: 1 }} />
+          <button className="btn btn-sm" disabled={!hasFees || actions.isPending} onClick={collectAll}>{multi ? 'Collect all' : 'Collect'}</button>
+          <Link className="btn btn-sm" href={`/pools/${pool.id}`}><Plus size={14} /> Add</Link>
+          {multi ? (
+            <button className="btn btn-sm pg-close" disabled={actions.isPending} onClick={() => closeAll(live)} title={`Withdraws everything from all ${live.length} positions in one transaction`}>
+              {actions.isPending && <span className="spinner" />} Close all
+            </button>
+          ) : (
+            <button className="btn btn-sm" onClick={() => setRemoving(bins[0])} disabled={actions.isPending}>Remove</button>
+          )}
         </div>
       )}
-      {removing && <RemoveModal position={position} pool={pool} onClose={() => setRemoving(false)} />}
+
+      {multi && open && (
+        <div className="pg-bins">
+          {bins.map((p) => (
+            <div key={p.id} className="pg-bin">
+              <span className={`pg-dot s-${sideOf(p)}`} />
+              <span className="mono pg-bin-range">{rangeText(p, pool)}</span>
+              <span className="mono pg-bin-hold hide-sm">
+                {BigInt(p.amount_a) > 0n && <>{amount(p.amount_a, A.decimals, 4)} {A.symbol}</>}
+                {BigInt(p.amount_a) > 0n && BigInt(p.amount_b) > 0n && ' + '}
+                {BigInt(p.amount_b) > 0n && <>{amount(p.amount_b, B.decimals, 4)} {B.symbol}</>}
+              </span>
+              <span className="mono pg-bin-value">{usd(p.value_usd)}</span>
+              {p.status === 'open' ? (
+                <button className="btn btn-sm btn-ghost" onClick={() => setRemoving(p)} disabled={actions.isPending}>Remove</button>
+              ) : <span className="chip chip-warn">Locked</span>}
+            </div>
+          ))}
+          {outOfRange.length > 0 && outOfRange.length < live.length && (
+            <button className="pg-close-out" disabled={actions.isPending} onClick={() => closeAll(outOfRange)}>
+              Close the {outOfRange.length} out-of-range {outOfRange.length === 1 ? 'bin' : 'bins'} · {usd(outOfRange.reduce((s, p) => s + (p.value_usd ?? 0), 0))}
+            </button>
+          )}
+        </div>
+      )}
+      {removing && <RemoveModal position={removing} pool={pool} onClose={() => setRemoving(undefined)} />}
     </div>
   );
 }
@@ -175,7 +291,18 @@ export function PortfolioView() {
 
   const poolById = useMemo(() => new Map((pools.data ?? []).map((p) => [p.id, p])), [pools.data]);
   const mine = useDemoPositions();
-  const live = [...mine, ...(positions.data ?? [])].filter((p) => p.status !== 'closed');
+  const closed = useDemoClosed();
+  const [groupBy, setGroupBy] = useState<'deposit' | 'pool'>('deposit');
+  const live = [...mine, ...(positions.data ?? [])].filter((p) => p.status !== 'closed' && !closed.has(p.id));
+  const groups = useMemo(() => {
+    const map = new Map<string, ApiPosition[]>();
+    for (const p of live) {
+      const k = groupBy === 'pool' ? p.pool_id : `${p.pool_id}:${p.group || p.id}`;
+      map.set(k, [...(map.get(k) ?? []), p]);
+    }
+    const total = (xs: ApiPosition[]) => xs.reduce((s, p) => s + (p.value_usd ?? 0), 0);
+    return [...map.entries()].sort((x, y) => total(y[1]) - total(x[1]));
+  }, [live, groupBy]);
   const tokens = useMemo(
     () =>
       Object.entries(balances.data ?? {})
@@ -231,15 +358,24 @@ export function PortfolioView() {
           <button aria-pressed={tab === 'tokens'} onClick={() => setTab('tokens')}>Tokens</button>
           <button aria-pressed={tab === 'activity'} onClick={() => setTab('activity')}>Activity</button>
         </div>
-        {tab === 'positions' && <Link href="/pools" className="btn btn-sm"><Plus size={14} /> New position</Link>}
+        {tab === 'positions' && (
+          <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+            <span className="seg" title="How positions are grouped">
+              <button aria-pressed={groupBy === 'deposit'} onClick={() => setGroupBy('deposit')}>By deposit</button>
+              <button aria-pressed={groupBy === 'pool'} onClick={() => setGroupBy('pool')}>By pool</button>
+            </span>
+            <Link href="/pools" className="btn btn-sm"><Plus size={14} /> New position</Link>
+          </span>
+        )}
       </div>
 
       {tab === 'positions' && (
         <div className="pos-list">
           {positions.isPending && Array.from({ length: 2 }, (_, i) => <div key={i} className="skeleton" style={{ height: 190, borderRadius: 18 }} />)}
-          {live.map((p) => {
-            const pool = poolById.get(p.pool_id);
-            return pool ? <PositionCard key={p.id} position={p} pool={pool} /> : null;
+          {groups.map(([key, list]) => {
+            const pool = poolById.get(list[0].pool_id);
+            const label = groupBy === 'pool' ? `${list.length} positions` : `Opened ${ago(Math.min(...list.map((p) => p.opened_at)))}`;
+            return pool ? <GroupCard key={key} positions={list} pool={pool} label={label} /> : null;
           })}
           {positions.data && live.length === 0 && (
             <div className="card empty" style={{ gridColumn: '1 / -1' }}>

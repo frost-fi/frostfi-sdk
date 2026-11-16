@@ -39,6 +39,20 @@ sdk.buildClosePosition(pool, { position, tickLower, tickUpper, liquidity, reward
 await sdk.getPendingRewards({ pool, position }); // exactly what collecting would pay
 ```
 
+### Bins in one transaction
+
+A range split into bins is one position per bin. These open, collect or close several positions in one pool in a
+single transaction, so the wallet asks once and either all of them go through or none do.
+
+```ts
+sdk.buildOpenPositions(pool, bins.map((b) => ({ tickLower: b.lower, tickUpper: b.upper, amount: b.amount, fixAmountA: b.fixA })));
+sdk.buildCollectMany(pool, { positions: ids, rewardCoins });
+sdk.buildClosePositions(pool, { positions: bins.map((p) => ({ position: p.id, tickLower: p.tick_lower, tickUpper: p.tick_upper, liquidity: BigInt(p.liquidity) })), rewardCoins });
+```
+
+Positions from the API carry `group`, the transaction that opened them. Bins opened together share it, so an app
+can show them as one deposit. In React, `usePositionActions(pool)` has `openMany`, `collectMany` and `closeMany`.
+
 `buildBurnPosition` locks a position's liquidity for good. Nothing can bring it back. Fees and rewards stay
 collectable with `buildCollectBurned`.
 
