@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { NETWORK } from '@/lib/env';
+import { DEMO, NETWORK } from '@/lib/env';
 import { ConnectButton } from './connect';
 import { Folder, Home, SwapIcon, Drop } from './icons';
 import { Logo } from './logo';
@@ -35,7 +35,7 @@ export function Header() {
           </nav>
           <div className="header-right">
             <span className="net-pill">
-              <i /> SUI {NETWORK === 'mainnet' ? 'MAINNET' : NETWORK.toUpperCase()}
+              <i /> {DEMO ? 'DEMO · SIMULATED' : `SUI ${NETWORK.toUpperCase()}`}
             </span>
             <ConnectButton />
           </div>
