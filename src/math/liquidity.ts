@@ -76,7 +76,10 @@ export interface LiquidityQuote extends PositionAmounts {
   liquidity: bigint;
 }
 
-/** clmm_math::get_liquidity_by_amount: fix one coin's amount and see what the position takes. */
+/**
+ * clmm_math::get_liquidity_by_amount: fix one coin's amount and see what the position takes. Liquidity rounds down,
+ * so the fixed coin can take slightly less than `amount`: both amounts are what that liquidity costs, rounded up.
+ */
 export function getLiquidityForAmount(
   sqrtPrice: bigint,
   tickLower: number,
@@ -91,22 +94,24 @@ export function getLiquidityForAmount(
   const upper = tickToSqrtPrice(tickUpper);
   if (fixAmountA) {
     if (tick < tickLower) {
-      return { liquidity: getLiquidityFromA(lower, upper, amount, false), amountA: amount, amountB: 0n };
+      const liquidity = getLiquidityFromA(lower, upper, amount, false);
+      return { liquidity, amountA: getDeltaA(lower, upper, liquidity, true), amountB: 0n };
     }
     if (tick >= tickUpper || sqrtPrice >= upper) {
       throw new RangeError('the price is above this range, so it holds only coin B: fix coin B instead');
     }
     const liquidity = getLiquidityFromA(sqrtPrice, upper, amount, false);
-    return { liquidity, amountA: amount, amountB: getDeltaB(sqrtPrice, lower, liquidity, true) };
+    return { liquidity, amountA: getDeltaA(sqrtPrice, upper, liquidity, true), amountB: getDeltaB(sqrtPrice, lower, liquidity, true) };
   }
   if (tick >= tickUpper) {
-    return { liquidity: getLiquidityFromB(lower, upper, amount, false), amountA: 0n, amountB: amount };
+    const liquidity = getLiquidityFromB(lower, upper, amount, false);
+    return { liquidity, amountA: 0n, amountB: getDeltaB(lower, upper, liquidity, true) };
   }
   if (tick < tickLower || sqrtPrice <= lower) {
     throw new RangeError('the price is below this range, so it holds only coin A: fix coin A instead');
   }
   const liquidity = getLiquidityFromB(lower, sqrtPrice, amount, false);
-  return { liquidity, amountA: getDeltaA(sqrtPrice, upper, liquidity, true), amountB: amount };
+  return { liquidity, amountA: getDeltaA(sqrtPrice, upper, liquidity, true), amountB: getDeltaB(lower, sqrtPrice, liquidity, true) };
 }
 
 /** Lower limit after slippage: for a minimum received. */

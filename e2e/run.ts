@@ -342,14 +342,14 @@ console.log('  -- decoding chain data, as an indexer would');
   const ticks: (typeof TickFieldBcs.$inferType)[] = [];
   let cursor: string | null = null;
   do {
-    const page = await client.core.listDynamicFields({ parentId: raw.tick_manager.ticks.id, cursor });
+    const page = await client.core.listDynamicFields({ parentId: raw.tick_manager.ticks.values.id, cursor });
     const { objects } = await client.core.getObjects({ objectIds: page.dynamicFields.map((f) => f.fieldId), include: { content: true } });
     for (const o of objects) if (!(o instanceof Error)) ticks.push(TickFieldBcs.parse(o.content));
     cursor = page.hasNextPage ? page.cursor : null;
   } while (cursor);
-  check('every tick decodes, keyed by its score', ticks.length === Number(raw.tick_manager.ticks.size) && ticks.length > 0
-    && ticks.every((t) => Number(t.name) === i32(t.value.value.index) + TICK_SCORE_OFFSET), ticks.length);
-  const net = ticks.map((t) => ({ index: i32(t.value.value.index), net: i128(t.value.value.liquidity_net) }));
+  check('every tick decodes, keyed by its score', ticks.length === Number(raw.tick_manager.ticks.values.size) && ticks.length > 0
+    && ticks.every((t) => Number(t.name) === i32(t.value.index) + TICK_SCORE_OFFSET), ticks.length);
+  const net = ticks.map((t) => ({ index: i32(t.value.index), net: i128(t.value.liquidity_net) }));
   const active = net.filter((t) => t.index <= live.currentTick).reduce((sum, t) => sum + t.net, 0n);
   check('liquidity rebuilt from the ticks equals the pool\'s', active === live.liquidity && net.reduce((s, t) => s + t.net, 0n) === 0n, `${active} vs ${live.liquidity}`);
 

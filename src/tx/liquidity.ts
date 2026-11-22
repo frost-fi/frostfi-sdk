@@ -15,12 +15,16 @@ export interface OpenPositionParams {
   amountA: bigint;
   amountB: bigint;
   fixAmountA: boolean;
+  /**
+   * The least liquidity the deposit must mint, or the call aborts. The other coin's maximum stops a price move one
+   * way; this stops the other. Take it from `getLiquidityForAmount` less your slippage. Defaults to 0: no bound.
+   */
+  minLiquidity?: bigint;
 }
 
 /**
- * Opens a position sized from one coin. Unused coin comes back to the sender. Only the other coin's maximum is
- * checked, so a price move that lowers it is never rejected. For a deposit that can be front-run, prefer
- * `buildOpenPositionWithLiquidity`, which bounds a move either way.
+ * Opens a position sized from one coin. Unused coin comes back to the sender. Pass `minLiquidity` for any deposit
+ * that can be front-run: without it a price move that lowers the other coin's need is never rejected.
  */
 export function buildOpenPosition(config: YetiSwapConfig, params: OpenPositionParams, tx = new Transaction()): Transaction {
   const { pool, amountA, amountB } = params;
@@ -37,6 +41,7 @@ export function buildOpenPosition(config: YetiSwapConfig, params: OpenPositionPa
       tx.pure.u64(amountA),
       tx.pure.u64(amountB),
       tx.pure.bool(params.fixAmountA),
+      tx.pure.u128(params.minLiquidity ?? 0n),
       tx.object(CLOCK),
     ],
   });
@@ -49,6 +54,8 @@ export interface AddLiquidityParams {
   amountA: bigint;
   amountB: bigint;
   fixAmountA: boolean;
+  /** As in `OpenPositionParams`. */
+  minLiquidity?: bigint;
 }
 
 export function buildAddLiquidity(config: YetiSwapConfig, params: AddLiquidityParams, tx = new Transaction()): Transaction {
@@ -65,6 +72,7 @@ export function buildAddLiquidity(config: YetiSwapConfig, params: AddLiquidityPa
       tx.pure.u64(amountA),
       tx.pure.u64(amountB),
       tx.pure.bool(params.fixAmountA),
+      tx.pure.u128(params.minLiquidity ?? 0n),
       tx.object(CLOCK),
     ],
   });

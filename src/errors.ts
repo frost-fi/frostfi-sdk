@@ -17,6 +17,11 @@ const MESSAGES: Record<string, string> = {
   ECurrentTickOutsideRange: 'The price moved outside this range. Fix the other coin instead.',
   EPoolAlreadyExists: 'A pool for this pair and tier already exists.',
   ERewardsNotCollected: 'Collect this position\'s rewards before closing it.',
+  ELiquidityBelowMinimum: 'The price moved past your slippage limit.',
+  EPriceLimitExceeded: 'This route cannot fill the whole amount within its price limit.',
+  EInitialLiquidityTooLow: 'A new pool needs more starting liquidity.',
+  EPoolUrlTooLong: 'The pool URL is too long.',
+  EPartnerCapRevoked: 'This partner cap has been replaced.',
 };
 
 export interface ChainError {

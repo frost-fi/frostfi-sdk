@@ -8,27 +8,17 @@ import type { PoolRef } from './types.js';
 const SIMULATION_SENDER = '0x0000000000000000000000000000000000000000000000000000000000000000';
 
 const Address = bcs.bytes(32);
-const StepResult = bcs.struct('SwapStepResult', {
-  current_sqrt_price: bcs.u128(),
-  target_sqrt_price: bcs.u128(),
-  current_liquidity: bcs.u128(),
+// A summary: the steps themselves are left out so a quote across many ticks fits in an event.
+const CalculatedSwapResultEvent = bcs.struct('CalculatedSwapResultEvent', {
   amount_in: bcs.u64(),
   amount_out: bcs.u64(),
   fee_amount: bcs.u64(),
-  remainder_amount: bcs.u64(),
-});
-const CalculatedSwapResultEvent = bcs.struct('CalculatedSwapResultEvent', {
-  data: bcs.struct('CalculatedSwapResult', {
-    amount_in: bcs.u64(),
-    amount_out: bcs.u64(),
-    fee_amount: bcs.u64(),
-    fee_rate: bcs.u64(),
-    ref_fee_amount: bcs.u64(),
-    protocol_fee_amount: bcs.u64(),
-    after_sqrt_price: bcs.u128(),
-    is_exceed: bcs.bool(),
-    step_results: bcs.vector(StepResult),
-  }),
+  fee_rate: bcs.u64(),
+  ref_fee_amount: bcs.u64(),
+  protocol_fee_amount: bcs.u64(),
+  after_sqrt_price: bcs.u128(),
+  is_exceed: bcs.bool(),
+  step_count: bcs.u64(),
 });
 const RouterResultEvent = bcs.struct('CalculatedRouterSwapResultEvent', {
   data: bcs.struct('CalculatedRouterSwapResult', {
@@ -99,7 +89,7 @@ export async function quoteSwap(
     typeArguments: [pool.coinTypeA, pool.coinTypeB],
     arguments: [tx.object(config.globalConfig), tx.object(pool.id), tx.pure.bool(a2b), tx.pure.bool(byAmountIn), tx.pure.u64(amount)],
   });
-  const { data } = CalculatedSwapResultEvent.parse(eventBytes(await simulate(client, tx), 'CalculatedSwapResultEvent'));
+  const data = CalculatedSwapResultEvent.parse(eventBytes(await simulate(client, tx), 'CalculatedSwapResultEvent'));
   return {
     pool,
     a2b,
