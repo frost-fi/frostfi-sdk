@@ -44,6 +44,10 @@ describe('coin order', () => {
     const burn = { ...base, poolCreationCap: id(12), recipient: id(13) };
     expect(targets(buildCreatePoolAndBurn(config, burn))).toEqual(['lp_burn::create_pool_and_burn']);
     expect(targets(buildCreatePoolAndBurn(config, { ...burn, poolCreatorCap: id(11) }))).toEqual(['lp_burn::create_pool_and_burn_by_creator']);
+    const noCap = { ...base, recipient: id(13) };
+    expect(targets(buildCreatePoolAndBurn(config, noCap))).toEqual(['lp_burn::create_pool_and_burn_no_cap']);
+    expect(targets(buildCreatePoolAndBurn(config, { ...noCap, poolCreatorCap: id(11) }))).toEqual(['lp_burn::create_pool_and_burn_by_creator_no_cap']);
+    expect(moveCall(buildCreatePoolAndBurn(config, noCap)).arguments).toHaveLength(moveCall(buildCreatePoolAndBurn(config, burn)).arguments.length - 1);
   });
 });
 

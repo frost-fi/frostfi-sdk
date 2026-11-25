@@ -52,8 +52,11 @@ export function buildCreatePool(config: YetiSwapConfig, params: CreatePoolParams
 }
 
 export interface CreatePoolAndBurnParams extends CreatePoolParams {
-  /** The coin's PoolCreationCap, from buildMintPoolCreationCap. */
-  poolCreationCap: string;
+  /**
+   * The coin's PoolCreationCap, from buildMintPoolCreationCap. Leave it out for a pair where you hold no issuer
+   * cap; neither coin may then be locked by its issuer.
+   */
+  poolCreationCap?: string;
   /** Receives the BurnedPosition, which collects the fees, and any unused coin. */
   recipient: string;
 }
@@ -64,13 +67,13 @@ export function buildCreatePoolAndBurn(config: YetiSwapConfig, params: CreatePoo
   if (!isCoinOrderValid(coinTypeA, coinTypeB)) throw new Error('coins are in the wrong order: use sortCoins');
   const creator = params.poolCreatorCap;
   const [burned, leftA, leftB] = tx.moveCall({
-    target: `${config.clmmPackage}::lp_burn::create_pool_and_burn${creator ? '_by_creator' : ''}`,
+    target: `${config.clmmPackage}::lp_burn::create_pool_and_burn${creator ? '_by_creator' : ''}${params.poolCreationCap ? '' : '_no_cap'}`,
     typeArguments: [coinTypeA, coinTypeB],
     arguments: [
       tx.object(config.pools),
       tx.object(config.globalConfig),
       ...(creator ? [tx.object(creator)] : []),
-      tx.object(params.poolCreationCap),
+      ...(params.poolCreationCap ? [tx.object(params.poolCreationCap)] : []),
       tx.pure.u32(params.tickSpacing),
       tx.pure.u128(params.sqrtPrice),
       tx.pure.string(params.url ?? ''),
