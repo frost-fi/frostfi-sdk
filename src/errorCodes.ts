@@ -10,6 +10,7 @@ export const ERROR_CODES: Record<string, Record<string, string>> = {
     '923652357234723423': 'ECurrentTickOutsideRange',
     '946024032672340264': 'EInvalidFeeRate',
     '934623412160325623': 'EInvalidTargetPrice',
+    '946024032672340265': 'EInvalidTickRange',
     '97456203672334': 'EPriceBelowMin',
     '96347352375645': 'EPriceExceedsMax',
     '923623405234236341': 'EZeroAmount',
@@ -78,6 +79,7 @@ export const ERROR_CODES: Record<string, Record<string, string>> = {
     '936032463406320639': 'EInvalidStartTime',
     '934628203496823095': 'EInvalidTimeRange',
     '932486326023046346': 'ENoBalance',
+    '936032463406320642': 'EPartnerCapInUse',
     '936032463406320640': 'EPartnerCapRevoked',
     '938695837296234096': 'EPartnerIdMismatch',
     '934069239060369234': 'EPartnersNotEmpty',
@@ -116,6 +118,7 @@ export const ERROR_CODES: Record<string, Record<string, string>> = {
   },
   pool_script: {
     '2': 'EAmountMismatch',
+    '4': 'EPeriodTooLong',
     '3': 'EPeriodTooShort',
   },
   position: {
