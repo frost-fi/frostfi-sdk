@@ -6,7 +6,7 @@ import { Transaction, coinWithBalance } from '@mysten/sui/transactions';
 import { normalizeStructTag } from '@mysten/sui/utils';
 import {
   AddLiquidityEventBcs, CreatePoolEventBcs, GlobalConfigBcs, PoolBcs, SwapEventBcs, TICK_SCORE_OFFSET, TickFieldBcs, i128, i32,
-  FEE_TIERS, YetiSwapApi, YetiSwapSDK, addSlippage, buildBurnPosition, buildClaimRefFee, buildCollectBurned, buildCreatePool,
+  DEFAULT_SLIPPAGE_BPS, FEE_TIERS, YetiSwapApi, YetiSwapSDK, addSlippage, buildBurnPosition, buildClaimRefFee, buildCollectBurned, buildCreatePool,
   buildCreatePoolAndBurn, buildMintPoolCreationCap, buildRouteSwap, buildSwap, decodeError,
   fullRangeTicks, getAmountsForLiquidity, getLiquidityForAmount, isCoinOrderValid, priceToSqrtPrice, sortCoins, sqrtPriceToPrice,
   sqrtPriceToTick, subSlippage, tickToSqrtPrice, tickToU32,
@@ -206,8 +206,10 @@ console.log('  -- position lifecycle');
   const range = { tickLower: -6600, tickUpper: 6600 };
   const open = await send(sdk.buildOpenPosition(pool, { ...range, amount: 5_000_000_000n, fixAmountA: true }));
   const position = created(open, '::position::Position');
-  check('open: exact amount of the fixed coin', -delta(open, pool.coinTypeA) === 5_000_000_000n, delta(open, pool.coinTypeA));
-  const expected = getLiquidityForAmount(pool.sqrtPrice, range.tickLower, range.tickUpper, 5_000_000_000n, true);
+  // The SDK sizes the position at the quoted liquidity less the slippage, so both coins come in below the request.
+  const quote = getLiquidityForAmount(pool.sqrtPrice, range.tickLower, range.tickUpper, 5_000_000_000n, true);
+  const expected = getAmountsForLiquidity(pool.sqrtPrice, range.tickLower, range.tickUpper, subSlippage(quote.liquidity, DEFAULT_SLIPPAGE_BPS), true);
+  check('open: fixed coin matches the SDK and stays within the request', -delta(open, pool.coinTypeA) === expected.amountA && expected.amountA <= 5_000_000_000n, `${-delta(open, pool.coinTypeA)} vs ${expected.amountA}`);
   check('open: other coin matches the SDK', -delta(open, pool.coinTypeB) === expected.amountB, `${-delta(open, pool.coinTypeB)} vs ${expected.amountB}`);
 
   const live = await sdk.getPool(env.POOL1);
