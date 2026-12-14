@@ -70,6 +70,7 @@ buildCreatePool(sdk.config, {
   amountA: swapped ? amountY : amountX,
   amountB: swapped ? amountX : amountY,
   fixAmountA: !swapped,
+  poolCreatorCap, // creation is permissioned: the PoolCreatorCap the YetiSwap team gave you
 });
 ```
 
