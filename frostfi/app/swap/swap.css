@@ -1,4 +1,4 @@
-/* FrostFi: FrostFi's swap in Lofi the Yeti's world. A bright sky, white fur, navy ink and Sui blue. */
+/* The FrostFi swap in Lofi the Yeti's world. A bright sky, white fur, navy ink and Sui blue. */
 .yeti {
   position: relative; min-height: 100dvh; margin-top: calc(-1 * var(--header)); overflow: hidden; background: #b9d9fa;
   --panel: rgba(255, 255, 255, 0.92);

@@ -7,7 +7,7 @@ import { YetiRadio } from '@/components/yeti-radio';
 import { useStored } from '@/lib/hooks';
 import { PairChart, SwapCard } from './swap-card';
 
-/** FrostFi: FrostFi's swap, set in Lofi the Yeti's world. */
+/** The FrostFi swap, set in Lofi the Yeti's world. */
 export function SwapView() {
   const [chart, setChart] = useStored('frostfi.swap.chart', false);
   const [playing, setPlaying] = useState(false);
