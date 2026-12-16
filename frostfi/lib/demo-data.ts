@@ -1,6 +1,6 @@
 // A believable FrostFi market for the demo build: seeded, so every visitor sees the same numbers,
 // and anchored to the clock, so candles and trades keep moving like a live chain.
-import type { ApiCandle, ApiDay, ApiDepth, ApiFeeChange, ApiGeneralStats, ApiPool, ApiPosition, ApiSwap, ApiToken, CandleInterval } from '@yetiswap/sdk';
+import type { ApiCandle, ApiDay, ApiDepth, ApiFeeChange, ApiGeneralStats, ApiPool, ApiPosition, ApiSwap, ApiToken, CandleInterval } from '@frostfi/sdk';
 
 export const DEMO_ACCOUNT = '0xf2057a1c0de5b7e3a9d4c18b06f2e9a7d35c41b8e60a9f27c4d1b3e58a6f0c92';
 

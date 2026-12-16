@@ -1,4 +1,4 @@
-import { FEE_DENOMINATOR, formatAmount } from '@yetiswap/sdk';
+import { FEE_DENOMINATOR, formatAmount } from '@frostfi/sdk';
 
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
 

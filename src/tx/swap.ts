@@ -1,7 +1,7 @@
 import { Transaction, coinWithBalance, type TransactionObjectArgument } from '@mysten/sui/transactions';
 import { normalizeStructTag } from '@mysten/sui/utils';
 import { sameCoin } from '../coins.js';
-import { CLOCK, type YetiSwapConfig } from '../config.js';
+import { CLOCK, type FrostFiConfig } from '../config.js';
 import { MAX_SQRT_PRICE, MIN_SQRT_PRICE } from '../math/tick.js';
 import type { PoolRef } from '../types.js';
 
@@ -24,7 +24,7 @@ export interface SwapParams {
   partner?: string;
 }
 
-export function buildSwap(config: YetiSwapConfig, params: SwapParams, tx = new Transaction()): Transaction {
+export function buildSwap(config: FrostFiConfig, params: SwapParams, tx = new Transaction()): Transaction {
   const { pool, a2b, byAmountIn, amount, amountLimit, partner } = params;
   const coinType = a2b ? pool.coinTypeA : pool.coinTypeB;
   const limit = params.sqrtPriceLimit ?? (a2b ? MIN_SQRT_PRICE : MAX_SQRT_PRICE);
@@ -64,7 +64,7 @@ export interface RouteParams {
 }
 
 /** A two-hop swap. The router picks its function from which way round each pool holds the coins. */
-export function buildRouteSwap(config: YetiSwapConfig, params: RouteParams, tx = new Transaction()): Transaction {
+export function buildRouteSwap(config: FrostFiConfig, params: RouteParams, tx = new Transaction()): Transaction {
   const { first, second, byAmountIn, amount, amountLimit, partner, recipient } = params;
   const firstForward = sameCoin(first.coinTypeA, params.coinIn);
   const secondForward = sameCoin(second.coinTypeA, params.coinMiddle);
@@ -117,7 +117,7 @@ export interface SwapHop {
  * `minOut`; the earlier hops are bounded by it. Each hop's leftover input is zero by construction and is destroyed.
  */
 export function addSwapPath(
-  config: YetiSwapConfig,
+  config: FrostFiConfig,
   params: { hops: SwapHop[]; input?: TransactionObjectArgument; amountIn: bigint; minOut: bigint; partner?: string },
   tx: Transaction,
 ): TransactionObjectArgument {

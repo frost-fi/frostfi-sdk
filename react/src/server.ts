@@ -1,8 +1,8 @@
 // For Server Components and Route Handlers. It depends only on the SDK's API client, so no Sui code reaches the
 // server bundle, and nothing here can be imported by accident from a client component without failing the build.
 import { QueryClient, dehydrate, type DehydratedState } from '@tanstack/query-core';
-import { YetiSwapApi } from '@yetiswap/sdk/api';
-import type { CandleInterval, Page } from '@yetiswap/sdk/api';
+import { FrostFiApi } from '@frostfi/sdk/api';
+import type { CandleInterval, Page } from '@frostfi/sdk/api';
 import { FRESHNESS, ROOT_KEY, queries } from './queries.js';
 import type { CandlesOptions, PoolsOptions } from './queries.js';
 
@@ -23,10 +23,10 @@ export const cacheTags = {
   positions: (account: string) => `${ROOT_KEY}:positions:${account}`,
 };
 
-function cachedApi(apiUrl: string, revalidate: number, tags: string[] = []): YetiSwapApi {
+function cachedApi(apiUrl: string, revalidate: number, tags: string[] = []): FrostFiApi {
   const fetcher = ((input: RequestInfo | URL, init?: RequestInit) =>
     fetch(input, { ...init, next: { revalidate, tags: [CACHE_TAG, ...tags] } } as NextFetchInit)) as typeof fetch;
-  return new YetiSwapApi(apiUrl, fetcher);
+  return new FrostFiApi(apiUrl, fetcher);
 }
 
 /** Next.js's fetch cache applied per kind of data: long for tokens, seconds for trades. */
@@ -56,7 +56,7 @@ export type ServerApi = ReturnType<typeof createServerApi>;
 /** What prefetch can load: the same queries the hooks read, each bound to the server's cached fetch. */
 function bound(apiUrl: string) {
   const server = createServerApi(apiUrl);
-  const asApi = server as unknown as YetiSwapApi;
+  const asApi = server as unknown as FrostFiApi;
   return {
     stats: () => queries.stats(asApi),
     pools: (options?: PoolsOptions) => queries.pools(asApi, options),

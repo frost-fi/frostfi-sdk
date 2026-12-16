@@ -1,6 +1,6 @@
 'use client';
 
-import { usePools, useStats } from '@yetiswap/react';
+import { usePools, useStats } from '@frostfi/react';
 import Link from 'next/link';
 
 export function PoolsTable() {

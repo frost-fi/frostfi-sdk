@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono, Gluten } from 'next/font/google';
 import type { ReactNode } from 'react';
-import { createServerApi } from '@yetiswap/react/server';
-import type { YetiSwapConfig } from '@yetiswap/sdk';
+import { createServerApi } from '@frostfi/react/server';
+import type { FrostFiConfig } from '@frostfi/sdk';
 import { ConnectProvider } from '@/components/connect';
 import { Footer } from '@/components/footer';
 import { Header } from '@/components/header';
@@ -15,7 +15,7 @@ import './app.css';
 
 const sans = Geist({ subsets: ['latin'], variable: '--f-sans' });
 const mono = Geist_Mono({ subsets: ['latin'], variable: '--f-mono' });
-// Lofi's lettering, used only on YetiSwap.
+// Lofi's lettering, used only on FrostFi.
 const lofi = Gluten({ subsets: ['latin'], variable: '--f-lofi', weight: ['600', '800'] });
 
 export const metadata: Metadata = {
@@ -29,7 +29,7 @@ export const viewport: Viewport = { themeColor: '#000000', width: 'device-width'
 export const dynamic = 'force-dynamic';
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  let config: YetiSwapConfig | undefined;
+  let config: FrostFiConfig | undefined;
   try {
     config = DEMO
       ? { clmmPackage: CONFIG.clmm_package, integratePackage: CONFIG.integrate_package, globalConfig: CONFIG.global_config, pools: CONFIG.pools, partners: CONFIG.partners, rewarderVault: CONFIG.rewarder_vault }

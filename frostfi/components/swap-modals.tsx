@@ -1,6 +1,6 @@
 'use client';
 
-import type { ApiToken, Trade } from '@yetiswap/sdk';
+import type { ApiToken, Trade } from '@frostfi/sdk';
 import { useState, type ReactNode } from 'react';
 import { amount, feePct, num, toInput, usd } from '@/lib/format';
 import type { SwapSettings } from '@/lib/hooks';

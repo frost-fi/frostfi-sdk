@@ -3,26 +3,26 @@
 import { QueryClient, QueryClientProvider, isServer } from '@tanstack/react-query';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import type { Transaction } from '@mysten/sui/transactions';
-import { YetiSwapApi, YetiSwapSDK } from '@yetiswap/sdk';
-import type { YetiSwapConfig } from '@yetiswap/sdk';
+import { FrostFiApi, FrostFiSDK } from '@frostfi/sdk';
+import type { FrostFiConfig } from '@frostfi/sdk';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
 /** Signs and sends a transaction. Any wallet fits: dapp-kit, a keypair, or a test double. */
 export type ExecuteTransaction = (transaction: Transaction) => Promise<{ digest: string }>;
 
-export interface YetiSwapContextValue {
-  sdk: YetiSwapSDK;
-  api: YetiSwapApi;
+export interface FrostFiContextValue {
+  sdk: FrostFiSDK;
+  api: FrostFiApi;
   /** The connected wallet's address, if there is one. */
   account?: string;
   execute?: ExecuteTransaction;
 }
 
-const Context = createContext<YetiSwapContextValue | undefined>(undefined);
+const Context = createContext<FrostFiContextValue | undefined>(undefined);
 
-export interface YetiSwapProviderProps {
+export interface FrostFiProviderProps {
   /** Fetch this on the server with createServerApi(url).config(), so the browser never waits for it. */
-  config: YetiSwapConfig;
+  config: FrostFiConfig;
   apiUrl: string;
   network: 'mainnet' | 'testnet' | 'devnet' | 'localnet';
   grpcUrl: string;
@@ -47,11 +47,11 @@ function getQueryClient(): QueryClient {
   return browserClient;
 }
 
-export function YetiSwapProvider({ config, apiUrl, network, grpcUrl, account, execute, queryClient, children }: YetiSwapProviderProps) {
+export function FrostFiProvider({ config, apiUrl, network, grpcUrl, account, execute, queryClient, children }: FrostFiProviderProps) {
   const base = useMemo(() => {
-    const api = new YetiSwapApi(apiUrl);
+    const api = new FrostFiApi(apiUrl);
     const client = new SuiGrpcClient({ network, baseUrl: grpcUrl });
-    return { api, sdk: new YetiSwapSDK({ client, config, api }) };
+    return { api, sdk: new FrostFiSDK({ client, config, api }) };
   }, [config, apiUrl, network, grpcUrl]);
   const value = useMemo(() => ({ ...base, account, execute }), [base, account, execute]);
   return (
@@ -61,8 +61,8 @@ export function YetiSwapProvider({ config, apiUrl, network, grpcUrl, account, ex
   );
 }
 
-export function useYetiSwap(): YetiSwapContextValue {
+export function useFrostFi(): FrostFiContextValue {
   const value = useContext(Context);
-  if (!value) throw new Error('useYetiSwap needs a YetiSwapProvider above it');
+  if (!value) throw new Error('useFrostFi needs a FrostFiProvider above it');
   return value;
 }

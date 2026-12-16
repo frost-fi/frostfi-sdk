@@ -1,5 +1,5 @@
-import { Hydrate } from '@yetiswap/react';
-import { prefetch } from '@yetiswap/react/server';
+import { Hydrate } from '@frostfi/react';
+import { prefetch } from '@frostfi/react/server';
 import { PoolsTable } from './pools-table';
 import { local } from '@/lib/local';
 

@@ -1,4 +1,4 @@
-import type { YetiSwapConfig } from './config.js';
+import type { FrostFiConfig } from './config.js';
 
 export interface ApiToken {
   coin_type: string;
@@ -141,8 +141,8 @@ export class ApiError extends Error {
   }
 }
 
-/** Typed access to the YetiSwap backend. */
-export class YetiSwapApi {
+/** Typed access to the FrostFi backend. */
+export class FrostFiApi {
   private readonly baseUrl: string;
   private readonly fetcher: typeof fetch;
 
@@ -174,7 +174,7 @@ export class YetiSwapApi {
     return this.request<T>(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   }
 
-  async config(): Promise<YetiSwapConfig> {
+  async config(): Promise<FrostFiConfig> {
     const raw = await this.get<Record<string, string>>('/config');
     return {
       clmmPackage: raw.clmm_package!,

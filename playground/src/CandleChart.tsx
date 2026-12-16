@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { CandlestickSeries, ColorType, HistogramSeries, createChart, type IChartApi, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts';
-import type { ApiCandle } from '@yetiswap/sdk';
+import type { ApiCandle } from '@frostfi/sdk';
 
 export function CandleChart({ candles }: { candles: ApiCandle[] }) {
   const box = useRef<HTMLDivElement>(null);

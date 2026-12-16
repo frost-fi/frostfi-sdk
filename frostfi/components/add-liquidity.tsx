@@ -1,7 +1,7 @@
 'use client';
 
-import { TransactionError, useDepth, useYetiSwap } from '@yetiswap/react';
-import { fullRangeTicks, getLiquidityForAmount, priceToTick, type ApiPool, type ApiPosition } from '@yetiswap/sdk';
+import { TransactionError, useDepth, useFrostFi } from '@frostfi/react';
+import { fullRangeTicks, getLiquidityForAmount, priceToTick, type ApiPool, type ApiPosition } from '@frostfi/sdk';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { demoWallet, newDemoId, useLivePool, usePositionActions } from '@/lib/chain';
 import { DEMO, txUrl } from '@/lib/env';
@@ -40,7 +40,7 @@ function weight(strategy: Strategy, d: number) {
 }
 
 export function AddLiquidity({ pool }: { pool: ApiPool }) {
-  const { account } = useYetiSwap();
+  const { account } = useFrostFi();
   const openConnect = useConnectModal();
   const { push } = useToast();
   const live = useLivePool(pool.id);

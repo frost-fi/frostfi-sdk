@@ -8,9 +8,9 @@ import { normalizeStructTag } from '@mysten/sui/utils';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ROOT_KEY, useLivePool as useLivePoolChain, usePendingRewards as usePendingRewardsChain, usePools, usePositionActions as usePositionActionsChain,
-  useSwap as useSwapChain, useTrade as useTradeChain, useYetiSwap, useDebounced,
-} from '@yetiswap/react';
-import { sameCoin, type ApiPool, type ApiPosition, type PoolRef, type PoolState, type Trade } from '@yetiswap/sdk';
+  useSwap as useSwapChain, useTrade as useTradeChain, useFrostFi, useDebounced,
+} from '@frostfi/react';
+import { sameCoin, type ApiPool, type ApiPosition, type PoolRef, type PoolState, type Trade } from '@frostfi/sdk';
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { BALANCES, DEMO_ACCOUNT, TOKENS } from './demo-data';
 import { DEMO } from './env';
@@ -87,7 +87,7 @@ export function useAccount(): string | undefined {
 }
 
 function useBalancesChain() {
-  const { sdk, account } = useYetiSwap();
+  const { sdk, account } = useFrostFi();
   return useQuery({
     queryKey: [ROOT_KEY, 'chain', 'balances', account],
     enabled: !!account,

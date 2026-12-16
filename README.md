@@ -1,13 +1,13 @@
-# @yetiswap/sdk
+# @frostfi/sdk
 
-TypeScript SDK for YetiSwap on Sui. Builds on `@mysten/sui` with its gRPC client, and has no other dependencies.
+TypeScript SDK for FrostFi on Sui. Builds on `@mysten/sui` with its gRPC client, and has no other dependencies.
 
 ```ts
 import { SuiGrpcClient } from '@mysten/sui/grpc';
-import { YetiSwapSDK } from '@yetiswap/sdk';
+import { FrostFiSDK } from '@frostfi/sdk';
 
 const client = new SuiGrpcClient({ network: 'mainnet', baseUrl: 'https://fullnode.mainnet.sui.io:443' });
-const sdk = await YetiSwapSDK.fromApi(client, 'https://api.example.com'); // takes the addresses from /config
+const sdk = await FrostFiSDK.fromApi(client, 'https://api.example.com'); // takes the addresses from /config
 ```
 
 ## Swap
@@ -24,7 +24,7 @@ Quotes run the contract's own calculation in a simulation, at the live state and
 what executes unless the pool moves first. That's what the slippage limit is for. Sign and send `tx` with your wallet.
 
 To use the output in the same transaction instead of sending it, for example in a swap on another venue,
-`addSwapPath(sdk.config, { hops: YetiSwapSDK.tradeHops(trade), amountIn, minOut }, tx)` returns the output coin.
+`addSwapPath(sdk.config, { hops: FrostFiSDK.tradeHops(trade), amountIn, minOut }, tx)` returns the output coin.
 
 ## Liquidity
 
@@ -73,7 +73,7 @@ buildCreatePool(sdk.config, {
   amountA: swapped ? amountY : amountX,
   amountB: swapped ? amountX : amountY,
   fixAmountA: !swapped,
-  poolCreatorCap, // creation is permissioned: the PoolCreatorCap the YetiSwap team gave you
+  poolCreatorCap, // creation is permissioned: the PoolCreatorCap the FrostFi team gave you
 });
 ```
 
@@ -88,7 +88,7 @@ buildCreatePool(sdk.config, {
 
 ## React and Next.js
 
-[`@yetiswap/react`](react) adds hooks and Next.js server helpers on top of this SDK.
+[`@frostfi/react`](react) adds hooks and Next.js server helpers on top of this SDK.
 
 ## Errors
 

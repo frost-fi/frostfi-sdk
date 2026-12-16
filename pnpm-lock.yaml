@@ -38,10 +38,10 @@ importers:
       '@tanstack/react-query':
         specifier: ^5.105.0
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
-      '@yetiswap/react':
+      '@frostfi/react':
         specifier: workspace:*
         version: link:../react
-      '@yetiswap/sdk':
+      '@frostfi/sdk':
         specifier: workspace:*
         version: link:..
       klinecharts:
@@ -75,7 +75,7 @@ importers:
       '@mysten/sui':
         specifier: ^2.38.0
         version: 2.38.0(typescript@5.9.3)
-      '@yetiswap/sdk':
+      '@frostfi/sdk':
         specifier: workspace:*
         version: link:..
       lightweight-charts:
@@ -125,7 +125,7 @@ importers:
       '@types/react':
         specifier: ^19.0.0
         version: 19.3.0
-      '@yetiswap/sdk':
+      '@frostfi/sdk':
         specifier: workspace:*
         version: link:..
       jsdom:
@@ -152,10 +152,10 @@ importers:
       '@tanstack/react-query':
         specifier: ^5.105.0
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
-      '@yetiswap/react':
+      '@frostfi/react':
         specifier: workspace:*
         version: link:..
-      '@yetiswap/sdk':
+      '@frostfi/sdk':
         specifier: workspace:*
         version: link:../..
       next:

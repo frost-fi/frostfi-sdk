@@ -1,7 +1,7 @@
 'use client';
 
-import { useSwap, useTrade } from '@yetiswap/react';
-import { parseAmount } from '@yetiswap/sdk';
+import { useSwap, useTrade } from '@frostfi/react';
+import { parseAmount } from '@frostfi/sdk';
 import { useMemo, useState } from 'react';
 
 export function SwapForm({ coinIn, coinOut }: { coinIn: string; coinOut: string }) {

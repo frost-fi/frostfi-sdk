@@ -1,5 +1,5 @@
 /** Where a deployment lives. /config on the backend serves exactly this. */
-export interface YetiSwapConfig {
+export interface FrostFiConfig {
   /** Latest clmm_pool package: where calls go. */
   clmmPackage: string;
   /** Latest integrate package. */

@@ -1,11 +1,11 @@
 import { Transaction } from '@mysten/sui/transactions';
 import { describe, expect, it } from 'vitest';
-import { YetiSwapApi } from './api.js';
+import { FrostFiApi } from './api.js';
 import { isCoinOrderValid, sortCoins } from './coins.js';
-import type { YetiSwapConfig } from './config.js';
+import type { FrostFiConfig } from './config.js';
 import { decodeAbort, decodeError } from './errors.js';
 import { buildCreatePool, buildCreatePoolAndBurn } from './tx/pool.js';
-import { type Trade, YetiSwapSDK, liquidityLimits } from './sdk.js';
+import { type Trade, FrostFiSDK, liquidityLimits } from './sdk.js';
 import { getAmountsForLiquidity } from './math/liquidity.js';
 import { tickToSqrtPrice } from './math/tick.js';
 import { addSwapPath, buildRouteSwap, buildSwap } from './tx/swap.js';
@@ -14,7 +14,7 @@ const ALPHA = '0xaa::alpha::ALPHA';
 const BETA = '0xaa::beta::BETA';
 const GAMMA = '0xaa::gamma::GAMMA';
 const id = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
-const config: YetiSwapConfig = {
+const config: FrostFiConfig = {
   clmmPackage: id(1), integratePackage: id(2), globalConfig: id(3), pools: id(4), partners: id(5), rewarderVault: id(6),
 };
 
@@ -85,7 +85,7 @@ describe('swap transactions', () => {
   it('gives a trade\'s pools in order, with their directions', () => {
     const first = { id: id(7), coinTypeA: GAMMA, coinTypeB: BETA }, second = { id: id(8), coinTypeA: ALPHA, coinTypeB: BETA };
     const trade = { kind: 'route', byAmountIn: true, amount: 1n, first, second, coinIn: GAMMA, coinMiddle: BETA, coinOut: ALPHA, quote: {} as never, amountIn: 1n, amountOut: 1n } as const;
-    expect(YetiSwapSDK.tradeHops(trade)).toEqual([{ pool: first, a2b: true }, { pool: second, a2b: false }]);
+    expect(FrostFiSDK.tradeHops(trade)).toEqual([{ pool: first, a2b: true }, { pool: second, a2b: false }]);
   });
 
   it('picks the router shape from how each pool holds its coins', () => {
@@ -98,7 +98,7 @@ describe('swap transactions', () => {
 });
 
 describe('trades', () => {
-  const sdk = new YetiSwapSDK({ client: {} as never, config });
+  const sdk = new FrostFiSDK({ client: {} as never, config });
   const pool = { id: id(7), coinTypeA: BETA, coinTypeB: ALPHA };
   const quote = { pool, a2b: true, byAmountIn: false, amountIn: 1_010n, amountOut: 1_000n, feeAmount: 3n, feeRate: 2500, afterSqrtPrice: 1n, isExceed: false };
   const trade: Trade = { kind: 'direct', byAmountIn: false, amount: 1_000n, quote, amountIn: 1_010n, amountOut: 1_000n, feeRate: 2500 };
@@ -121,7 +121,7 @@ describe('trades', () => {
 });
 
 describe('adding liquidity', () => {
-  const sdk = new YetiSwapSDK({ client: {} as never, config });
+  const sdk = new FrostFiSDK({ client: {} as never, config });
   const range = { tickLower: -6000, tickUpper: 6000 };
   const pool = { id: id(7), coinTypeA: BETA, coinTypeB: ALPHA, sqrtPrice: 1n << 64n, feeRate: 2500, tickSpacing: 60, liquidity: 0n, reserveA: 0n, reserveB: 0n, paused: false, currentTick: 0 };
   const fits = (limits: ReturnType<typeof liquidityLimits>, tick: number) => {
@@ -150,7 +150,7 @@ describe('adding liquidity', () => {
 });
 
 describe('position batches', () => {
-  const sdk = new YetiSwapSDK({ client: {} as never, config });
+  const sdk = new FrostFiSDK({ client: {} as never, config });
   const pool = { id: id(7), coinTypeA: BETA, coinTypeB: ALPHA, sqrtPrice: 1n << 64n, feeRate: 2500, tickSpacing: 60, liquidity: 0n, reserveA: 0n, reserveB: 0n, paused: false, currentTick: 0 };
   const bins = [-180, -60, 60].map((t) => ({ position: id(100 + t + 200), tickLower: t, tickUpper: t + 120, liquidity: 1_000_000n }));
 
@@ -193,7 +193,7 @@ describe('api', () => {
       return new Response('{"pools":[]}');
     } as typeof fetch;
     try {
-      await expect(new YetiSwapApi('http://x').pools()).resolves.toEqual([]);
+      await expect(new FrostFiApi('http://x').pools()).resolves.toEqual([]);
     } finally {
       globalThis.fetch = original;
     }
@@ -207,7 +207,7 @@ describe('api', () => {
         ? new Response(JSON.stringify({ error: 'not found' }), { status: 404 })
         : new Response(JSON.stringify({ candles: [] }));
     }) as unknown as typeof fetch;
-    const api = new YetiSwapApi('http://x/', fetcher);
+    const api = new FrostFiApi('http://x/', fetcher);
     await api.candles('0xp', { interval: '1h', limit: 5 });
     expect(seen[0]).toBe('http://x/pools/candles/0xp?interval=1h&limit=5');
     await expect(api.pool('x').catch((e) => e.status)).resolves.toBeDefined();

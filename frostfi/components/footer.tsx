@@ -12,7 +12,7 @@ export function Footer() {
         <nav className="footer-cols">
           <div>
             <span className="tag">Trade</span>
-            <Link href="/swap">YetiSwap</Link>
+            <Link href="/swap">FrostFi</Link>
             <Link href="/pools">Pools</Link>
             <Link href="/portfolio">Portfolio</Link>
           </div>

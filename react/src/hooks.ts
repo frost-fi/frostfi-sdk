@@ -1,13 +1,13 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Page, PoolRef, PoolState, Trade } from '@yetiswap/sdk';
-import { DEFAULT_SLIPPAGE_BPS, buildBurnPosition, decodeError, sameCoin } from '@yetiswap/sdk';
+import type { Page, PoolRef, PoolState, Trade } from '@frostfi/sdk';
+import { DEFAULT_SLIPPAGE_BPS, buildBurnPosition, decodeError, sameCoin } from '@frostfi/sdk';
 import type { Transaction } from '@mysten/sui/transactions';
 import { useEffect, useState } from 'react';
 import { ROOT_KEY, queries } from './queries.js';
 import type { CandlesOptions, PoolsOptions } from './queries.js';
-import { useYetiSwap } from './provider.js';
+import { useFrostFi } from './provider.js';
 
 const LIVE = 5_000;
 const CANDLES = 15_000;
@@ -15,78 +15,78 @@ const CANDLES = 15_000;
 const INDEXER_LAG = 2_500;
 
 export function useStats() {
-  const { api } = useYetiSwap();
+  const { api } = useFrostFi();
   return useQuery({ ...queries.stats(api), refetchInterval: LIVE * 3 });
 }
 
 export function useDailyStats(days?: number) {
-  const { api } = useYetiSwap();
+  const { api } = useFrostFi();
   return useQuery(queries.dailyStats(api, days));
 }
 
 export function usePools(options: PoolsOptions = {}) {
-  const { api } = useYetiSwap();
+  const { api } = useFrostFi();
   return useQuery({ ...queries.pools(api, options), refetchInterval: LIVE * 3, placeholderData: keepPreviousData });
 }
 
 export function usePool(id: string | undefined) {
-  const { api } = useYetiSwap();
+  const { api } = useFrostFi();
   return useQuery({ ...queries.pool(api, id ?? ''), enabled: !!id, refetchInterval: LIVE * 3 });
 }
 
 export function usePoolsByCoins(coinA: string | undefined, coinB: string | undefined) {
-  const { api } = useYetiSwap();
+  const { api } = useFrostFi();
   return useQuery({ ...queries.poolsByCoins(api, coinA ?? '', coinB ?? ''), enabled: !!coinA && !!coinB });
 }
 
 export function useCandles(pool: string | undefined, options: CandlesOptions) {
-  const { api } = useYetiSwap();
+  const { api } = useFrostFi();
   return useQuery({ ...queries.candles(api, pool ?? '', options), enabled: !!pool, refetchInterval: CANDLES, placeholderData: keepPreviousData });
 }
 
 export function usePoolHistory(pool: string | undefined, days?: number) {
-  const { api } = useYetiSwap();
+  const { api } = useFrostFi();
   return useQuery({ ...queries.poolHistory(api, pool ?? '', days), enabled: !!pool });
 }
 
 export function useDepth(pool: string | undefined) {
-  const { api } = useYetiSwap();
+  const { api } = useFrostFi();
   return useQuery({ ...queries.depth(api, pool ?? ''), enabled: !!pool, refetchInterval: LIVE * 3 });
 }
 
 export function usePoolSwaps(pool: string | undefined, page?: Page) {
-  const { api } = useYetiSwap();
+  const { api } = useFrostFi();
   return useQuery({ ...queries.poolSwaps(api, pool ?? '', page), enabled: !!pool, refetchInterval: LIVE });
 }
 
 export function useAccountSwaps(page?: Page) {
-  const { api, account } = useYetiSwap();
+  const { api, account } = useFrostFi();
   return useQuery({ ...queries.accountSwaps(api, account ?? '', page), enabled: !!account });
 }
 
 export function useFeeHistory(pool: string | undefined, page?: Page) {
-  const { api } = useYetiSwap();
+  const { api } = useFrostFi();
   return useQuery({ ...queries.feeHistory(api, pool ?? '', page), enabled: !!pool });
 }
 
 export function useTokens(page?: Page) {
-  const { api } = useYetiSwap();
+  const { api } = useFrostFi();
   return useQuery(queries.tokens(api, page));
 }
 
 export function useVerifiedTokens() {
-  const { api } = useYetiSwap();
+  const { api } = useFrostFi();
   return useQuery(queries.verifiedTokens(api));
 }
 
 export function usePositions(page?: Page) {
-  const { api, account } = useYetiSwap();
+  const { api, account } = useFrostFi();
   return useQuery({ ...queries.positions(api, account ?? '', page), enabled: !!account, refetchInterval: LIVE });
 }
 
 /** A pool read straight from the chain. Use this for anything going into a transaction. */
 export function useLivePool(id: string | undefined) {
-  const { sdk } = useYetiSwap();
+  const { sdk } = useFrostFi();
   return useQuery({
     queryKey: [ROOT_KEY, 'chain', 'pool', id],
     queryFn: () => sdk.getPool(id!),
@@ -98,7 +98,7 @@ export function useLivePool(id: string | undefined) {
 
 /** What a position can collect right now, from the contract. */
 export function usePendingRewards(pool: PoolRef | undefined, position: string | undefined) {
-  const { sdk } = useYetiSwap();
+  const { sdk } = useFrostFi();
   return useQuery({
     queryKey: [ROOT_KEY, 'chain', 'pending', pool?.id, position],
     queryFn: () => sdk.getPendingRewards({ pool: pool!, position: position! }),
@@ -131,7 +131,7 @@ export interface TradeParams {
  * while a new one loads. Check `isPlaceholderData` before letting a user act on it.
  */
 export function useTrade({ coinIn, coinOut, amount, byAmountIn = true }: TradeParams) {
-  const { sdk } = useYetiSwap();
+  const { sdk } = useFrostFi();
   const settled = useDebounced(amount);
   const ready = !!coinIn && !!coinOut && !sameCoin(coinIn, coinOut) && !!settled && settled > 0n;
   return useQuery({
@@ -162,7 +162,7 @@ export class TransactionError extends Error {
  * so the screen never shows the old state as final.
  */
 export function useTransaction() {
-  const { execute, sdk } = useYetiSwap();
+  const { execute, sdk } = useFrostFi();
   const client = useQueryClient();
   return useMutation({
     mutationKey: [ROOT_KEY, 'transaction'],
@@ -201,7 +201,7 @@ export interface SwapRequest {
 }
 
 export function useSwap() {
-  const { sdk, account } = useYetiSwap();
+  const { sdk, account } = useFrostFi();
   const transaction = useTransaction();
   return {
     ...transaction,
@@ -220,7 +220,7 @@ interface Range {
 
 /** Position actions. Each reads the pool from the chain first, so its limits are never stale. */
 export function usePositionActions(pool: PoolRef | undefined) {
-  const { sdk } = useYetiSwap();
+  const { sdk } = useFrostFi();
   const transaction = useTransaction();
   const live = async (): Promise<PoolState> => {
     if (!pool) throw new TransactionError('No pool selected.');

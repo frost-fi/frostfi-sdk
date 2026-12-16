@@ -1,7 +1,7 @@
 {
-  "name": "@yetiswap/sdk",
+  "name": "@frostfi/sdk",
   "version": "0.1.0",
-  "description": "TypeScript SDK for the YetiSwap DEX on Sui",
+  "description": "TypeScript SDK for the FrostFi DEX on Sui",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

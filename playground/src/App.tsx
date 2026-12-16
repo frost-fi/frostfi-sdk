@@ -4,14 +4,14 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import type { Transaction } from '@mysten/sui/transactions';
 import { normalizeStructTag } from '@mysten/sui/utils';
 import {
-  FEE_DENOMINATOR, FEE_TIERS, YetiSwapSDK, buildBurnPosition, buildCollectBurned, buildCreatePool, decodeError, formatAmount, fullRangeTicks,
+  FEE_DENOMINATOR, FEE_TIERS, FrostFiSDK, buildBurnPosition, buildCollectBurned, buildCreatePool, decodeError, formatAmount, fullRangeTicks,
   addSlippage, getLiquidityForAmount, parseAmount, priceToSqrtPrice, priceToTick, sameCoin, sortCoins, sqrtPriceToPrice,
   type ApiCandle, type ApiPool, type ApiPosition, type ApiSwap, type ApiToken, type CandleInterval, type PoolState, type Trade,
-} from '@yetiswap/sdk';
+} from '@frostfi/sdk';
 import { CandleChart } from './CandleChart';
 
 interface Local { grpc: string; api: string; walletKey: string; wallet: string; coins: Record<string, string>; poolCreatorCap?: string }
-interface Stack { sdk: YetiSwapSDK; client: SuiGrpcClient; keypair: Ed25519Keypair; address: string; local: Local }
+interface Stack { sdk: FrostFiSDK; client: SuiGrpcClient; keypair: Ed25519Keypair; address: string; local: Local }
 type Status = { kind: 'ok' | 'err' | 'busy'; text: string } | undefined;
 type Send = (build: () => Promise<Transaction> | Transaction, label: string) => Promise<{ digest: string; changes: { coinType: string; amount: string }[] } | undefined>;
 
@@ -36,7 +36,7 @@ export function App() {
       if (!['127.0.0.1', 'localhost'].includes(location.hostname)) throw new Error('The playground only runs on localhost.');
       const local = (await (await fetch('/localnet.json')).json()) as Local;
       const client = new SuiGrpcClient({ network: 'localnet', baseUrl: local.grpc });
-      const sdk = await YetiSwapSDK.fromApi(client, local.api);
+      const sdk = await FrostFiSDK.fromApi(client, local.api);
       const keypair = Ed25519Keypair.fromSecretKey(local.walletKey);
       setStack({ sdk, client, keypair, address: keypair.toSuiAddress(), local });
     })().catch((e) => setFatal(String(e)));
@@ -88,7 +88,7 @@ export function App() {
   return (
     <>
       <header>
-        <h1>YetiSwap Playground</h1>
+        <h1>FrostFi Playground</h1>
         <nav>
           {(['pools', 'swap', 'positions', 'launch'] as const).map((t) => (
             <button key={t} className={`ghost ${tab === t ? 'on' : ''}`} data-testid={`tab-${t}`} onClick={() => { setTab(t); setPoolId(undefined); }}>{t}</button>

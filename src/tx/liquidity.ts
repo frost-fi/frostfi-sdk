@@ -1,10 +1,10 @@
 import { Transaction } from '@mysten/sui/transactions';
-import { CLOCK, type YetiSwapConfig } from '../config.js';
+import { CLOCK, type FrostFiConfig } from '../config.js';
 import { tickToU32 } from '../math/tick.js';
 import type { PoolRef } from '../types.js';
 import { coinIn } from './swap.js';
 
-const target = (config: YetiSwapConfig, module: string, name: string) => `${config.integratePackage}::${module}::${name}`;
+const target = (config: FrostFiConfig, module: string, name: string) => `${config.integratePackage}::${module}::${name}`;
 const types = (pool: PoolRef) => [pool.coinTypeA, pool.coinTypeB];
 
 export interface OpenPositionParams {
@@ -26,7 +26,7 @@ export interface OpenPositionParams {
  * Opens a position sized from one coin. Unused coin comes back to the sender. Pass `minLiquidity` for any deposit
  * that can be front-run: without it a price move that lowers the other coin's need is never rejected.
  */
-export function buildOpenPosition(config: YetiSwapConfig, params: OpenPositionParams, tx = new Transaction()): Transaction {
+export function buildOpenPosition(config: FrostFiConfig, params: OpenPositionParams, tx = new Transaction()): Transaction {
   const { pool, amountA, amountB } = params;
   tx.moveCall({
     target: target(config, 'pool_script', 'open_position_with_liquidity_by_fix_coin'),
@@ -58,7 +58,7 @@ export interface AddLiquidityParams {
   minLiquidity?: bigint;
 }
 
-export function buildAddLiquidity(config: YetiSwapConfig, params: AddLiquidityParams, tx = new Transaction()): Transaction {
+export function buildAddLiquidity(config: FrostFiConfig, params: AddLiquidityParams, tx = new Transaction()): Transaction {
   const { pool, amountA, amountB } = params;
   tx.moveCall({
     target: target(config, 'pool_script', 'add_liquidity_by_fix_coin'),
@@ -88,7 +88,7 @@ export interface LiquidityLimits {
 
 /** Opens a position with a fixed liquidity, spending at most the two maximums. Unused coin comes back to the sender. */
 export function buildOpenPositionWithLiquidity(
-  config: YetiSwapConfig,
+  config: FrostFiConfig,
   params: LiquidityLimits & { pool: PoolRef; tickLower: number; tickUpper: number },
   tx = new Transaction(),
 ): Transaction {
@@ -114,7 +114,7 @@ export function buildOpenPositionWithLiquidity(
 
 /** Adds a fixed liquidity to a position, spending at most the two maximums. */
 export function buildAddLiquidityWithLiquidity(
-  config: YetiSwapConfig,
+  config: FrostFiConfig,
   params: LiquidityLimits & { pool: PoolRef; position: string },
   tx = new Transaction(),
 ): Transaction {
@@ -145,7 +145,7 @@ export interface RemoveLiquidityParams {
   minAmountB: bigint;
 }
 
-export function buildRemoveLiquidity(config: YetiSwapConfig, params: RemoveLiquidityParams, tx = new Transaction()): Transaction {
+export function buildRemoveLiquidity(config: FrostFiConfig, params: RemoveLiquidityParams, tx = new Transaction()): Transaction {
   tx.moveCall({
     target: target(config, 'pool_script', 'remove_liquidity'),
     typeArguments: types(params.pool),
@@ -170,7 +170,7 @@ export interface CollectParams {
 }
 
 /** Collects fees and every reward. Closing a position requires rewards to be collected first. */
-export function buildCollect(config: YetiSwapConfig, params: CollectParams, tx = new Transaction()): Transaction {
+export function buildCollect(config: FrostFiConfig, params: CollectParams, tx = new Transaction()): Transaction {
   const { pool, position } = params;
   tx.moveCall({
     target: target(config, 'pool_script', 'collect_fee'),
@@ -193,7 +193,7 @@ export interface ClosePositionParams extends CollectParams {
 }
 
 /** Collects rewards, then closes: withdraws everything, including fees, and deletes the position. */
-export function buildClosePosition(config: YetiSwapConfig, params: ClosePositionParams, tx = new Transaction()): Transaction {
+export function buildClosePosition(config: FrostFiConfig, params: ClosePositionParams, tx = new Transaction()): Transaction {
   const { pool, position } = params;
   for (const reward of params.rewardCoins ?? []) {
     tx.moveCall({
@@ -221,7 +221,7 @@ export function buildClosePosition(config: YetiSwapConfig, params: ClosePosition
  * Locks a position's liquidity for good. There is no way back: the principal can never be withdrawn. Fees and
  * rewards stay collectable by whoever holds the BurnedPosition.
  */
-export function buildBurnPosition(config: YetiSwapConfig, params: { pool: PoolRef; position: string }, tx = new Transaction()): Transaction {
+export function buildBurnPosition(config: FrostFiConfig, params: { pool: PoolRef; position: string }, tx = new Transaction()): Transaction {
   tx.moveCall({
     target: target(config, 'lp_burn_script', 'burn_position'),
     typeArguments: types(params.pool),
@@ -231,7 +231,7 @@ export function buildBurnPosition(config: YetiSwapConfig, params: { pool: PoolRe
 }
 
 export function buildCollectBurned(
-  config: YetiSwapConfig,
+  config: FrostFiConfig,
   params: { pool: PoolRef; burnedPosition: string; rewardCoins?: string[] },
   tx = new Transaction(),
 ): Transaction {

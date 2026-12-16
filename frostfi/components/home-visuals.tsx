@@ -46,7 +46,7 @@ export function RouteVisual() {
       <div className="viz-quote">
         <div><span className="tag">You pay</span><b className="mono">1,000.00 SUI</b></div>
         <div><span className="tag">You receive</span><b className="mono">{out.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC</b></div>
-        <div className="viz-quote-foot"><Paw size={12} /> YetiSwap picked the best of 3 routes</div>
+        <div className="viz-quote-foot"><Paw size={12} /> FrostFi picked the best of 3 routes</div>
       </div>
     </div>
   );

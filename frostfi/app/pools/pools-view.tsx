@@ -1,7 +1,7 @@
 'use client';
 
-import { useDebounced, usePools, useStats } from '@yetiswap/react';
-import type { ApiPool } from '@yetiswap/sdk';
+import { useDebounced, usePools, useStats } from '@frostfi/react';
+import type { ApiPool } from '@frostfi/sdk';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { Chevron, Plus, Search } from '@/components/icons';

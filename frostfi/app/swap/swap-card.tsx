@@ -1,8 +1,8 @@
 'use client';
 
-import { TransactionError, usePool, usePoolsByCoins, useYetiSwap } from '@yetiswap/react';
+import { TransactionError, usePool, usePoolsByCoins, useFrostFi } from '@frostfi/react';
 import { useSwap, useTrade } from '@/lib/chain';
-import { sameCoin, type ApiToken, type Trade } from '@yetiswap/sdk';
+import { sameCoin, type ApiToken, type Trade } from '@frostfi/sdk';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useConnectModal } from '@/components/connect';
@@ -34,7 +34,7 @@ function Detail({ label, children, hint }: { label: string; children: React.Reac
 export function SwapCard({ chartOpen, onToggleChart }: { chartOpen: boolean; onToggleChart: () => void }) {
   const router = useRouter();
   const params = useSearchParams();
-  const { account } = useYetiSwap();
+  const { account } = useFrostFi();
   const openConnect = useConnectModal();
   const { push } = useToast();
   const { tokens, byType } = useTokenList();

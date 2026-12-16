@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Providers } from './providers';
 import { local, server } from '@/lib/local';
 
-export const metadata = { title: 'YetiSwap on Next.js' };
+export const metadata = { title: 'FrostFi on Next.js' };
 
 export default async function Layout({ children }: { children: ReactNode }) {
   const config = await server.config();

@@ -1,7 +1,7 @@
 {
-  "name": "@yetiswap/react",
+  "name": "@frostfi/react",
   "version": "0.1.0",
-  "description": "React hooks and Next.js server helpers for YetiSwap",
+  "description": "React hooks and Next.js server helpers for FrostFi",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -15,7 +15,7 @@
   "peerDependencies": {
     "@mysten/sui": "^2.38.0",
     "@tanstack/react-query": "^5.60.0",
-    "@yetiswap/sdk": "workspace:*",
+    "@frostfi/sdk": "workspace:*",
     "react": "^19.0.0"
   },
   "dependencies": { "@tanstack/query-core": "^5.60.0" },
@@ -25,7 +25,7 @@
     "@testing-library/react": "^16.3.0",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
-    "@yetiswap/sdk": "workspace:*",
+    "@frostfi/sdk": "workspace:*",
     "jsdom": "^26.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

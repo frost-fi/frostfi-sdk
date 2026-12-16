@@ -1,7 +1,7 @@
 'use client';
 
-import { useTokens, useVerifiedTokens } from '@yetiswap/react';
-import type { ApiToken } from '@yetiswap/sdk';
+import { useTokens, useVerifiedTokens } from '@frostfi/react';
+import type { ApiToken } from '@frostfi/sdk';
 import { normalizeStructTag } from '@mysten/sui/utils';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 

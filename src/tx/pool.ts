@@ -1,6 +1,6 @@
 import { Transaction } from '@mysten/sui/transactions';
 import { isCoinOrderValid } from '../coins.js';
-import { CLOCK, type YetiSwapConfig } from '../config.js';
+import { CLOCK, type FrostFiConfig } from '../config.js';
 import { tickToU32 } from '../math/tick.js';
 import { coinIn } from './swap.js';
 
@@ -18,13 +18,13 @@ export interface CreatePoolParams {
   fixAmountA: boolean;
   /**
    * A PoolCreatorCap you hold. Pool creation is permissioned, so you need one unless creation has been opened
-   * to everyone. Ask the YetiSwap team for one.
+   * to everyone. Ask the FrostFi team for one.
    */
   poolCreatorCap?: string;
 }
 
 /** Creates a pool with its first position. */
-export function buildCreatePool(config: YetiSwapConfig, params: CreatePoolParams, tx = new Transaction()): Transaction {
+export function buildCreatePool(config: FrostFiConfig, params: CreatePoolParams, tx = new Transaction()): Transaction {
   const { coinTypeA, coinTypeB } = params;
   if (!isCoinOrderValid(coinTypeA, coinTypeB)) throw new Error('coins are in the wrong order: use sortCoins');
   const creator = params.poolCreatorCap;
@@ -62,7 +62,7 @@ export interface CreatePoolAndBurnParams extends CreatePoolParams {
 }
 
 /** Creates a pool and locks its liquidity in one call, so it's locked from the first trade. There's no undo. */
-export function buildCreatePoolAndBurn(config: YetiSwapConfig, params: CreatePoolAndBurnParams, tx = new Transaction()): Transaction {
+export function buildCreatePoolAndBurn(config: FrostFiConfig, params: CreatePoolAndBurnParams, tx = new Transaction()): Transaction {
   const { coinTypeA, coinTypeB } = params;
   if (!isCoinOrderValid(coinTypeA, coinTypeB)) throw new Error('coins are in the wrong order: use sortCoins');
   const creator = params.poolCreatorCap;
@@ -93,7 +93,7 @@ export function buildCreatePoolAndBurn(config: YetiSwapConfig, params: CreatePoo
 
 /** Lets a coin's issuer stop anyone else creating pools for it. Needs the coin's TreasuryCap. */
 export function buildMintPoolCreationCap(
-  config: YetiSwapConfig,
+  config: FrostFiConfig,
   params: { coinType: string; treasuryCap: string; lock: boolean },
   tx = new Transaction(),
 ): Transaction {
@@ -118,7 +118,7 @@ export interface CreatePoolWithCapParams extends Omit<CreatePoolParams, 'url'> {
  * The position goes to the sender. `amountA` and `amountB` are what the first position may take: the fixed coin's
  * exact amount and the other coin's maximum.
  */
-export function buildCreatePoolWithCap(config: YetiSwapConfig, params: CreatePoolWithCapParams, tx = new Transaction()): Transaction {
+export function buildCreatePoolWithCap(config: FrostFiConfig, params: CreatePoolWithCapParams, tx = new Transaction()): Transaction {
   const { coinTypeA, coinTypeB } = params;
   if (!isCoinOrderValid(coinTypeA, coinTypeB)) throw new Error('coins are in the wrong order: use sortCoins');
   const creator = params.poolCreatorCap;
@@ -150,7 +150,7 @@ export function buildCreatePoolWithCap(config: YetiSwapConfig, params: CreatePoo
 
 /** Locks or unlocks pool creation for a coin, with its PoolCreationCap. While locked, a new pool with the coin needs the cap. */
 export function buildSetPoolCreationLock(
-  config: YetiSwapConfig,
+  config: FrostFiConfig,
   params: { coinType: string; poolCreationCap: string; lock: boolean },
   tx = new Transaction(),
 ): Transaction {
@@ -164,7 +164,7 @@ export function buildSetPoolCreationLock(
 
 /** Claims a partner's referral fees for one coin. */
 export function buildClaimRefFee(
-  config: YetiSwapConfig,
+  config: FrostFiConfig,
   params: { coinType: string; partner: string; partnerCap: string },
   tx = new Transaction(),
 ): Transaction {

@@ -7,7 +7,7 @@ import { YetiRadio } from '@/components/yeti-radio';
 import { useStored } from '@/lib/hooks';
 import { PairChart, SwapCard } from './swap-card';
 
-/** YetiSwap: FrostFi's swap, set in Lofi the Yeti's world. */
+/** FrostFi: FrostFi's swap, set in Lofi the Yeti's world. */
 export function SwapView() {
   const [chart, setChart] = useStored('frostfi.swap.chart', false);
   const [playing, setPlaying] = useState(false);
@@ -23,7 +23,7 @@ export function SwapView() {
       <div className="yeti-stage">
         <div className="yeti-col">
           <div className="yeti-brand">
-            <h1 className="yeti-word">YetiSwap</h1>
+            <h1 className="yeti-word">FrostFi</h1>
             <span className="yeti-by"><FrostMark size={13} /> by FrostFi</span>
           </div>
           <SwapCard chartOpen={chart} onToggleChart={() => setChart(!chart)} />

@@ -1,5 +1,5 @@
-// The demo backend: answers the same routes as the YetiSwap API, from the seeded market in lib/demo-data.
-import type { CandleInterval } from '@yetiswap/sdk';
+// The demo backend: answers the same routes as the FrostFi API, from the seeded market in lib/demo-data.
+import type { CandleInterval } from '@frostfi/sdk';
 import * as d from '@/lib/demo-data';
 
 export const dynamic = 'force-dynamic';

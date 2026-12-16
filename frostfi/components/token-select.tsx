@@ -1,6 +1,6 @@
 'use client';
 
-import type { ApiToken } from '@yetiswap/sdk';
+import type { ApiToken } from '@frostfi/sdk';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { amount, short, usd } from '@/lib/format';
 import { norm, useBalances, useRecentTokens, useTokenList } from '@/lib/hooks';

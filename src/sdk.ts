@@ -2,9 +2,9 @@ import type { ClientWithCoreApi } from '@mysten/sui/client';
 import { bcs } from '@mysten/sui/bcs';
 import { Transaction } from '@mysten/sui/transactions';
 import { normalizeStructTag, normalizeSuiAddress } from '@mysten/sui/utils';
-import { YetiSwapApi } from './api.js';
+import { FrostFiApi } from './api.js';
 import { sameCoin } from './coins.js';
-import type { YetiSwapConfig } from './config.js';
+import type { FrostFiConfig } from './config.js';
 import { addSlippage, getAmountsForLiquidity, getLiquidityForAmount, subSlippage } from './math/liquidity.js';
 import { type PendingRewards, type RouteQuote, type SwapQuote, getPendingRewards, quoteRoute, quoteSwap } from './quote.js';
 import { buildAddLiquidityWithLiquidity, buildClosePosition, buildCollect, buildOpenPositionWithLiquidity, buildRemoveLiquidity } from './tx/liquidity.js';
@@ -53,7 +53,7 @@ export interface IssuedCoin {
   treasuryCapId: string;
   /** The coin's one PoolCreationCap has been reserved already, by any wallet. */
   capExists: boolean;
-  /** Only the YetiSwap team can reserve the coin's cap now: its cap was revoked. */
+  /** Only the FrostFi team can reserve the coin's cap now: its cap was revoked. */
   teamOnly: boolean;
 }
 
@@ -68,22 +68,22 @@ function coinTypeOfTypeName(value: unknown): string {
   return normalizeStructTag(name.replace(/(^|[<,\s])([0-9a-fA-F]{64})::/g, (_, lead: string, address: string) => `${lead}0x${address}::`));
 }
 
-export class YetiSwapSDK {
+export class FrostFiSDK {
   readonly client: ClientWithCoreApi;
-  readonly config: YetiSwapConfig;
-  readonly api?: YetiSwapApi;
+  readonly config: FrostFiConfig;
+  readonly api?: FrostFiApi;
 
-  constructor(options: { client: ClientWithCoreApi; config: YetiSwapConfig; api?: YetiSwapApi }) {
+  constructor(options: { client: ClientWithCoreApi; config: FrostFiConfig; api?: FrostFiApi }) {
     this.client = options.client;
     this.config = options.config;
     this.api = options.api;
   }
 
   /** Takes the deployment's addresses from the backend. */
-  static async fromApi(client: ClientWithCoreApi, apiUrl: string): Promise<YetiSwapSDK> {
-    const api = new YetiSwapApi(apiUrl);
+  static async fromApi(client: ClientWithCoreApi, apiUrl: string): Promise<FrostFiSDK> {
+    const api = new FrostFiApi(apiUrl);
     const config = await api.config();
-    return new YetiSwapSDK({ client, config, api });
+    return new FrostFiSDK({ client, config, api });
   }
 
   /**

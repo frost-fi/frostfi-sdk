@@ -5,8 +5,8 @@ import { useAccount } from '@/lib/chain';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { fromBase64 } from '@mysten/sui/utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { YetiSwapProvider, type ExecuteTransaction } from '@yetiswap/react';
-import type { YetiSwapConfig } from '@yetiswap/sdk';
+import { FrostFiProvider, type ExecuteTransaction } from '@frostfi/react';
+import type { FrostFiConfig } from '@frostfi/sdk';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { registerDevWallet } from '@/lib/dev-wallet';
 import { API_URL, DEMO, GRPC_URL, NETWORK, RPC_URL } from '@/lib/env';
@@ -34,7 +34,7 @@ function DevWallet() {
   return null;
 }
 
-function Bridge({ config, queryClient, children }: { config: YetiSwapConfig; queryClient: QueryClient; children: ReactNode }) {
+function Bridge({ config, queryClient, children }: { config: FrostFiConfig; queryClient: QueryClient; children: ReactNode }) {
   const account = useCurrentAccount();
   const address = useAccount();
   const { mutateAsync: signTransaction } = useSignTransaction();
@@ -53,7 +53,7 @@ function Bridge({ config, queryClient, children }: { config: YetiSwapConfig; que
     [account, signTransaction],
   );
   return (
-    <YetiSwapProvider
+    <FrostFiProvider
       config={config}
       apiUrl={API_URL}
       network={NETWORK}
@@ -63,11 +63,11 @@ function Bridge({ config, queryClient, children }: { config: YetiSwapConfig; que
       queryClient={queryClient}
     >
       {children}
-    </YetiSwapProvider>
+    </FrostFiProvider>
   );
 }
 
-export function Providers({ config, children }: { config: YetiSwapConfig; children: ReactNode }) {
+export function Providers({ config, children }: { config: FrostFiConfig; children: ReactNode }) {
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, refetchOnWindowFocus: false } } }));
   return (
     <QueryClientProvider client={queryClient}>

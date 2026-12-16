@@ -1,7 +1,7 @@
 import { bcs } from '@mysten/sui/bcs';
 import type { ClientWithCoreApi } from '@mysten/sui/client';
 import { Transaction } from '@mysten/sui/transactions';
-import { CLOCK, type YetiSwapConfig } from './config.js';
+import { CLOCK, type FrostFiConfig } from './config.js';
 import type { PoolRef } from './types.js';
 
 // Simulations need a sender but spend nothing, so any address works.
@@ -79,7 +79,7 @@ export interface SwapQuote {
 /** Quotes a swap with the contract's own calculation at the live state, including the fee rate right now. */
 export async function quoteSwap(
   client: ClientWithCoreApi,
-  config: YetiSwapConfig,
+  config: FrostFiConfig,
   params: { pool: PoolRef; a2b: boolean; byAmountIn: boolean; amount: bigint },
 ): Promise<SwapQuote> {
   const { pool, a2b, byAmountIn, amount } = params;
@@ -113,7 +113,7 @@ export interface RouteQuote {
 /** Quotes a two-hop swap. Each pool's direction is its own. */
 export async function quoteRoute(
   client: ClientWithCoreApi,
-  config: YetiSwapConfig,
+  config: FrostFiConfig,
   params: { first: PoolRef; second: PoolRef; firstA2b: boolean; secondA2b: boolean; byAmountIn: boolean; amount: bigint },
 ): Promise<RouteQuote> {
   const { first, second } = params;
@@ -149,7 +149,7 @@ export interface PendingRewards {
 /** What a position can collect right now, from the contract's own calculation. */
 export async function getPendingRewards(
   client: ClientWithCoreApi,
-  config: YetiSwapConfig,
+  config: FrostFiConfig,
   params: { pool: PoolRef; position: string },
 ): Promise<PendingRewards> {
   const { pool, position } = params;

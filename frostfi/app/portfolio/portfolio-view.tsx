@@ -1,8 +1,8 @@
 'use client';
 
-import { TransactionError, useAccountSwaps, usePools, usePositions, useYetiSwap } from '@yetiswap/react';
+import { TransactionError, useAccountSwaps, usePools, usePositions, useFrostFi } from '@frostfi/react';
 import { demoWallet, useDemoClosed, useDemoPositions, usePendingRewards, usePositionActions } from '@/lib/chain';
-import type { ApiPool, ApiPosition } from '@yetiswap/sdk';
+import type { ApiPool, ApiPosition } from '@frostfi/sdk';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Avatar, useConnectModal } from '@/components/connect';
@@ -280,7 +280,7 @@ function GroupCard({ positions, pool, label }: { positions: ApiPosition[]; pool:
 }
 
 export function PortfolioView() {
-  const { account } = useYetiSwap();
+  const { account } = useFrostFi();
   const openConnect = useConnectModal();
   const [tab, setTab] = useState<'positions' | 'tokens' | 'activity'>('positions');
   const positions = usePositions({ limit: 200 });

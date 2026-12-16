@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { usePools, useStats } from '@yetiswap/react';
+import { usePools, useStats } from '@frostfi/react';
 import { CrystalField, type FieldReading } from '@/components/crystal-field';
 import { FrostGrowth } from '@/components/frost-growth';
 import { DepthVisual, PortfolioVisual, RouteVisual, ThermoVisual } from '@/components/home-visuals';
@@ -35,9 +35,9 @@ const STACK = [
     n: '03',
     title: 'Smart routing',
     head: 'Every route. One signature.',
-    body: 'YetiSwap prices your trade across direct and two-hop paths through every pool, then fills it in one atomic transaction with a guaranteed minimum out.',
+    body: 'FrostFi prices your trade across direct and two-hop paths through every pool, then fills it in one atomic transaction with a guaranteed minimum out.',
     href: '/swap',
-    cta: 'Swap on YetiSwap',
+    cta: 'Swap on FrostFi',
     Visual: RouteVisual,
   },
   {
@@ -288,7 +288,7 @@ export function Home() {
           <p className="hero-sub">Open a position in a few clicks and earn from every trade inside your range. Fees climb when the market heats up.</p>
           <div className="hero-cta">
             <Link href="/pools" className="btn btn-sui btn-xl">Provide liquidity</Link>
-            <Link href="/swap" className="btn btn-white btn-xl">Swap on YetiSwap</Link>
+            <Link href="/swap" className="btn btn-white btn-xl">Swap on FrostFi</Link>
           </div>
         </div>
       </section>

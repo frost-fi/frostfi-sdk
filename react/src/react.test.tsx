@@ -1,16 +1,16 @@
 import { QueryClient, dehydrate } from '@tanstack/query-core';
 import { cleanup, render, renderHook, screen, waitFor, act } from '@testing-library/react';
 import type { Transaction } from '@mysten/sui/transactions';
-import type { YetiSwapConfig } from '@yetiswap/sdk';
+import type { FrostFiConfig } from '@frostfi/sdk';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient as ReactQueryClient } from '@tanstack/react-query';
-import { Hydrate, TransactionError, YetiSwapProvider, queries, usePools, usePositions, useTrade, useTransaction, useYetiSwap } from './index.js';
+import { Hydrate, TransactionError, FrostFiProvider, queries, usePools, usePositions, useTrade, useTransaction, useFrostFi } from './index.js';
 import { cacheTags, createServerApi, prefetch } from './server.js';
-import { YetiSwapApi } from '@yetiswap/sdk/api';
+import { FrostFiApi } from '@frostfi/sdk/api';
 
 const id = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
-const config: YetiSwapConfig = { clmmPackage: id(1), integratePackage: id(2), globalConfig: id(3), pools: id(4), partners: id(5), rewarderVault: id(6) };
+const config: FrostFiConfig = { clmmPackage: id(1), integratePackage: id(2), globalConfig: id(3), pools: id(4), partners: id(5), rewarderVault: id(6) };
 const pool = { id: 'p1', token_a: { symbol: 'A' }, token_b: { symbol: 'B' } };
 
 function mockFetch(handler: (url: string, init?: RequestInit) => unknown = () => ({ pools: [pool] })) {
@@ -21,9 +21,9 @@ function mockFetch(handler: (url: string, init?: RequestInit) => unknown = () =>
 
 function wrapper(extra: { account?: string; execute?: (t: Transaction) => Promise<{ digest: string }> } = {}, client = new ReactQueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return ({ children }: { children: ReactNode }) => (
-    <YetiSwapProvider config={config} apiUrl="http://api" network="localnet" grpcUrl="http://127.0.0.1:9000" queryClient={client} {...extra}>
+    <FrostFiProvider config={config} apiUrl="http://api" network="localnet" grpcUrl="http://127.0.0.1:9000" queryClient={client} {...extra}>
       {children}
-    </YetiSwapProvider>
+    </FrostFiProvider>
   );
 }
 
@@ -38,7 +38,7 @@ describe('server', () => {
     await createServerApi('http://api').pools({ sort: 'tvl' });
     const init = spy.mock.calls[0]![1] as { next: { revalidate: number; tags: string[] } };
     expect(init.next.revalidate).toBe(15);
-    expect(init.next.tags).toEqual(['yetiswap', cacheTags.pools]);
+    expect(init.next.tags).toEqual(['frostfi', cacheTags.pools]);
   });
 
   it('caches tokens far longer than trades', async () => {
@@ -66,7 +66,7 @@ describe('server', () => {
 describe('hydration', () => {
   it('a hook starts with server data, with no request and no loading state', async () => {
     const seeded = new QueryClient();
-    const definition = queries.pools(new YetiSwapApi('http://api'), {});
+    const definition = queries.pools(new FrostFiApi('http://api'), {});
     seeded.setQueryData(definition.queryKey, [pool]);
     const state = dehydrate(seeded);
     const spy = mockFetch();
@@ -85,8 +85,8 @@ describe('hydration', () => {
   });
 
   it('the server and the browser use the same key', () => {
-    const api = new YetiSwapApi('http://api');
-    expect(queries.candles(api, 'p', { interval: '1m' }).queryKey).toEqual(queries.candles(createServerApi('http://x') as unknown as YetiSwapApi, 'p', { interval: '1m' }).queryKey);
+    const api = new FrostFiApi('http://api');
+    expect(queries.candles(api, 'p', { interval: '1m' }).queryKey).toEqual(queries.candles(createServerApi('http://x') as unknown as FrostFiApi, 'p', { interval: '1m' }).queryKey);
   });
 });
 
@@ -131,6 +131,6 @@ describe('hooks', () => {
 
   it('needs a provider', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(() => renderHook(() => useYetiSwap())).toThrow(/YetiSwapProvider/);
+    expect(() => renderHook(() => useFrostFi())).toThrow(/FrostFiProvider/);
   });
 });

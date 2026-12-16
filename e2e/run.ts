@@ -6,19 +6,19 @@ import { Transaction, coinWithBalance } from '@mysten/sui/transactions';
 import { normalizeStructTag } from '@mysten/sui/utils';
 import {
   AddLiquidityEventBcs, CreatePoolEventBcs, GlobalConfigBcs, PoolBcs, SwapEventBcs, TICK_SCORE_OFFSET, TickFieldBcs, i128, i32,
-  DEFAULT_SLIPPAGE_BPS, FEE_TIERS, YetiSwapApi, YetiSwapSDK, addSlippage, buildBurnPosition, buildClaimRefFee, buildCollectBurned, buildCreatePool,
+  DEFAULT_SLIPPAGE_BPS, FEE_TIERS, FrostFiApi, FrostFiSDK, addSlippage, buildBurnPosition, buildClaimRefFee, buildCollectBurned, buildCreatePool,
   addSwapPath, buildCreatePoolAndBurn, buildCreatePoolWithCap, buildMintPoolCreationCap, buildSetPoolCreationLock, buildRouteSwap, buildSwap, decodeError,
   fullRangeTicks, getAmountsForLiquidity, getLiquidityForAmount, isCoinOrderValid, priceToSqrtPrice, sortCoins, sqrtPriceToPrice,
   sqrtPriceToTick, subSlippage, tickToSqrtPrice, tickToU32,
 } from '../src/index.js';
 import type { PoolRef, Trade } from '../src/index.js';
 
-const env = JSON.parse(process.env.YETISWAP_E2E!);
+const env = JSON.parse(process.env.FROSTFI_E2E!);
 const client = new SuiGrpcClient({ network: 'localnet', baseUrl: env.grpc });
 const keypair = Ed25519Keypair.fromSecretKey(env.deployer_key);
 const sender = keypair.toSuiAddress();
-const api = new YetiSwapApi(env.api);
-const sdk = await YetiSwapSDK.fromApi(client, env.api);
+const api = new FrostFiApi(env.api);
+const sdk = await FrostFiSDK.fromApi(client, env.api);
 const { ALPHA, BETA, GAMMA } = env as { ALPHA: string; BETA: string; GAMMA: string };
 const failed: string[] = [];
 
@@ -205,7 +205,7 @@ console.log('  -- composed swap paths');
   // a two-hop trade composed hop by hop: the second hop spends the whole output of the first
   const trade = (await routesOnly(ALPHA, GAMMA, 1_000_000_000n, true))!;
   const tx = new Transaction();
-  const out = addSwapPath(sdk.config, { hops: YetiSwapSDK.tradeHops(trade), amountIn: trade.amountIn, minOut: subSlippage(trade.amountOut, 50) }, tx);
+  const out = addSwapPath(sdk.config, { hops: FrostFiSDK.tradeHops(trade), amountIn: trade.amountIn, minOut: subSlippage(trade.amountOut, 50) }, tx);
   tx.transferObjects([out], sender);
   const path = await send(tx);
   check('a composed two-hop path pays exactly the quote', path.ok && -delta(path, ALPHA) === trade.amountIn && delta(path, GAMMA) === trade.amountOut && delta(path, BETA) === 0n,
@@ -225,7 +225,7 @@ console.log('  -- composed swap paths');
   // the last hop's minimum bounds the whole path
   const again = (await routesOnly(ALPHA, GAMMA, 1_000_000_000n, true))!;
   const strict = new Transaction();
-  strict.transferObjects([addSwapPath(sdk.config, { hops: YetiSwapSDK.tradeHops(again), amountIn: again.amountIn, minOut: again.amountOut + 1n }, strict)], sender);
+  strict.transferObjects([addSwapPath(sdk.config, { hops: FrostFiSDK.tradeHops(again), amountIn: again.amountIn, minOut: again.amountOut + 1n }, strict)], sender);
   const refused = await send(strict).catch((e) => ({ ok: false, status: String(e) }));
   check('a path below its minimum aborts', !refused.ok, refused.status.slice(0, 160));
 }

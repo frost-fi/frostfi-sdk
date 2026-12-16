@@ -1,6 +1,6 @@
 'use client';
 
-import { useCandles, useDepth, usePool, usePoolSwaps } from '@yetiswap/react';
+import { useCandles, useDepth, usePool, usePoolSwaps } from '@frostfi/react';
 
 export function PoolView({ id }: { id: string }) {
   const pool = usePool(id);

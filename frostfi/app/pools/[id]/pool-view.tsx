@@ -1,9 +1,9 @@
 'use client';
 
-import { useDepth, useFeeHistory, usePool, usePoolHistory, usePoolSwaps, usePositions } from '@yetiswap/react';
+import { useDepth, useFeeHistory, usePool, usePoolHistory, usePoolSwaps, usePositions } from '@frostfi/react';
 import { AreaChart } from '@/components/area-chart';
 import { useDemoPositions } from '@/lib/chain';
-import type { ApiPool } from '@yetiswap/sdk';
+import type { ApiPool } from '@frostfi/sdk';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { AddLiquidity } from '@/components/add-liquidity';

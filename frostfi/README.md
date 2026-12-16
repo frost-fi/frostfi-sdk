@@ -1,6 +1,6 @@
 # FrostFi
 
-The FrostFi web app: home, YetiSwap (the swap page), pools, pool detail with liquidity provision, and a portfolio. Next.js, built on `@yetiswap/react` and `@yetiswap/sdk`, with wallets through dapp-kit.
+The FrostFi web app: home, FrostFi (the swap page), pools, pool detail with liquidity provision, and a portfolio. Next.js, built on `@frostfi/react` and `@frostfi/sdk`, with wallets through dapp-kit.
 
 ## Run it locally
 
@@ -26,7 +26,7 @@ On localnet in `next dev`, the wallet list includes a **Local dev wallet** that 
 
 | Variable | Meaning |
 |---|---|
-| `NEXT_PUBLIC_API_URL` | The YetiSwap backend API |
+| `NEXT_PUBLIC_API_URL` | The FrostFi backend API |
 | `NEXT_PUBLIC_GRPC_URL` | A Sui node's gRPC endpoint. Quotes, live pool state and transactions go through it |
 | `NEXT_PUBLIC_RPC_URL` | JSON-RPC for the wallet adapter. Defaults to the gRPC URL |
 | `NEXT_PUBLIC_SUI_NETWORK` | `mainnet`, `testnet`, `devnet` or `localnet` |

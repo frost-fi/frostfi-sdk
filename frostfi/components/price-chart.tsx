@@ -1,7 +1,7 @@
 'use client';
 
-import { useCandles } from '@yetiswap/react';
-import type { ApiCandle, CandleInterval } from '@yetiswap/sdk';
+import { useCandles } from '@frostfi/react';
+import type { ApiCandle, CandleInterval } from '@frostfi/sdk';
 import type { Chart as KChart, DeepPartial, KLineData, Period, Styles } from 'klinecharts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { num } from '@/lib/format';
