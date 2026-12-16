@@ -423,7 +423,7 @@ console.log('  -- decoding chain data, as an indexer would');
   check('liquidity rebuilt from the ticks equals the pool\'s', active === live.liquidity && net.reduce((s, t) => s + t.net, 0n) === 0n, `${active} vs ${live.liquidity}`);
 
   const config = GlobalConfigBcs.parse(await read(sdk.config.globalConfig));
-  check('the global config decodes', config.protocol_fee_rate === '2000' && config.package_version === '1' && !config.is_emergency_paused
+  check('the global config decodes', config.protocol_fee_rate === '1000' && config.package_version === '1' && !config.is_emergency_paused
     && config.fee_tiers.contents.some((t) => t.key === 60 && t.value.fee_rate === '2500'));
 
   const swap = await send(buildSwap(sdk.config, { pool: live, a2b: true, byAmountIn: true, amount: 777_777n, amountLimit: 1n }));
