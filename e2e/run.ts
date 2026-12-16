@@ -366,18 +366,30 @@ console.log('  -- issuer lock');
   check('the issuer read finds the cap, valid, for its coin', held.caps.some((c) => c.objectId === cap && c.valid && c.coinType === gamma), JSON.stringify(held.caps));
   check('and the coin it issues, with its cap reserved', held.issued.some((c) => c.coinType === gamma && c.treasuryCapId === env.TREASURY_GAMMA && c.capExists && !c.teamOnly), JSON.stringify(held.issued));
 
-  // with the cap, the issuer creates a plain pool for the locked coin: leftover seed comes back
-  const withCap = await send(buildCreatePoolWithCap(sdk.config, {
-    ...sorted, tickSpacing: 200, sqrtPrice: 1n << 64n, tickLower: -6600, tickUpper: 6600,
+  // with the cap, the issuer creates a plain pool for the locked coin, on a pair and tier with no pool yet; leftover
+  // seed comes back
+  const capParams = (pair: { coinTypeA: string; coinTypeB: string }, tickSpacing: number) => ({
+    ...pair, tickSpacing, sqrtPrice: 1n << 64n, tickLower: -6600, tickUpper: 6600,
     amountA: 1_000_000_000n, amountB: 3_000_000_000n, fixAmountA: true, poolCreationCap: cap, recipient: sender,
-  }));
+  });
+  let free: { pair: { coinTypeA: string; coinTypeB: string }; tickSpacing: number } | undefined;
+  for (const other of [BETA, ALPHA]) for (const tickSpacing of [2, 60, 200]) {
+    if (free) break;
+    const pair = sortCoins(GAMMA, other);
+    const probe = buildCreatePoolWithCap(sdk.config, capParams(pair, tickSpacing));
+    probe.setSender(sender);
+    const ok = await client.simulateTransaction({ transaction: probe }).then((r) => r.$kind === 'Transaction', () => false);
+    if (ok) free = { pair, tickSpacing };
+  }
+  if (!free) throw new Error('every GAMMA pair and tier already has a pool');
+  const withCap = await send(buildCreatePoolWithCap(sdk.config, capParams(free.pair, free.tickSpacing)));
   check('the cap holder creates a plain pool for the locked coin', withCap.ok && !!created(withCap, '::position::Position'), withCap.status.slice(0, 160));
-  check('and keeps the seed the position did not use', withCap.ok && -delta(withCap, sorted.coinTypeB) < 3_000_000_000n, -delta(withCap, sorted.coinTypeB));
+  check('and keeps the seed the position did not use', withCap.ok && -delta(withCap, free.pair.coinTypeB) < 3_000_000_000n, -delta(withCap, free.pair.coinTypeB));
 
   const unlocked = await send(buildSetPoolCreationLock(sdk.config, { coinType: GAMMA, poolCreationCap: cap, lock: false }));
   check('the issuer unlocks creation', unlocked.ok, unlocked.status.slice(0, 160));
-  // every tier of this pair is taken now, so a plain create is refused for that, and no longer for the lock
-  const plain = buildCreatePool(sdk.config, { ...sorted, tickSpacing: 200, sqrtPrice: 1n << 64n, tickLower: -6600, tickUpper: 6600, amountA: 1_000_000n, amountB: 2_000_000n, fixAmountA: true });
+  // that pair and tier is taken now, so a plain create there is refused for that, and no longer for the lock
+  const plain = buildCreatePool(sdk.config, { ...free.pair, tickSpacing: free.tickSpacing, sqrtPrice: 1n << 64n, tickLower: -6600, tickUpper: 6600, amountA: 1_000_000n, amountB: 2_000_000n, fixAmountA: true });
   plain.setSender(sender);
   const why = await client.simulateTransaction({ transaction: plain }).then((r) => JSON.stringify((r.FailedTransaction ?? r.Transaction)?.status), (e) => String(e));
   check('then the lock no longer refuses anyone', !!decodeError(why) && decodeError(why)?.name !== 'EPoolCreationCapRequired', decodeError(why)?.name ?? why.slice(0, 160));
