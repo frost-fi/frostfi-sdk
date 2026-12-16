@@ -23,6 +23,9 @@ const tx = sdk.buildTrade(trade, { byAmountIn: true, amount, sender, slippageBps
 Quotes run the contract's own calculation in a simulation, at the live state and the fee right now, so they match
 what executes unless the pool moves first. That's what the slippage limit is for. Sign and send `tx` with your wallet.
 
+To use the output in the same transaction instead of sending it, for example in a swap on another venue,
+`addSwapPath(sdk.config, { hops: YetiSwapSDK.tradeHops(trade), amountIn, minOut }, tx)` returns the output coin.
+
 ## Liquidity
 
 ```ts
@@ -74,7 +77,9 @@ buildCreatePool(sdk.config, {
 });
 ```
 
-`buildMintPoolCreationCap` lets the issuer stop anyone else creating pools for the coin.
+`buildMintPoolCreationCap` lets the issuer stop anyone else creating pools for the coin. With that cap,
+`buildCreatePoolWithCap` still creates its pools, `buildSetPoolCreationLock` unlocks or locks creation again, and
+`sdk.getIssuerHoldings(address)` lists the caps and TreasuryCaps a wallet holds.
 
 ## Backend data
 

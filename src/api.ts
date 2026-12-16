@@ -42,6 +42,10 @@ export interface ApiPool {
   reward_apr: number;
   total_apr: number | null;
   rewards: ApiReward[];
+  /** Active liquidity (the contract's L at the current tick), summed from indexed positions. */
+  liquidity?: string;
+  /** The part of `liquidity` held by burned positions. */
+  burned_liquidity?: string;
 }
 
 export interface ApiSwap {

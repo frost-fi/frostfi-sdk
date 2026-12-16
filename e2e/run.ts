@@ -7,7 +7,7 @@ import { normalizeStructTag } from '@mysten/sui/utils';
 import {
   AddLiquidityEventBcs, CreatePoolEventBcs, GlobalConfigBcs, PoolBcs, SwapEventBcs, TICK_SCORE_OFFSET, TickFieldBcs, i128, i32,
   DEFAULT_SLIPPAGE_BPS, FEE_TIERS, YetiSwapApi, YetiSwapSDK, addSlippage, buildBurnPosition, buildClaimRefFee, buildCollectBurned, buildCreatePool,
-  buildCreatePoolAndBurn, buildMintPoolCreationCap, buildRouteSwap, buildSwap, decodeError,
+  addSwapPath, buildCreatePoolAndBurn, buildCreatePoolWithCap, buildMintPoolCreationCap, buildSetPoolCreationLock, buildRouteSwap, buildSwap, decodeError,
   fullRangeTicks, getAmountsForLiquidity, getLiquidityForAmount, isCoinOrderValid, priceToSqrtPrice, sortCoins, sqrtPriceToPrice,
   sqrtPriceToTick, subSlippage, tickToSqrtPrice, tickToU32,
 } from '../src/index.js';
@@ -200,6 +200,36 @@ console.log('  -- best route');
   check('it is at least as good as the direct pool', trade !== undefined && trade.amountOut >= direct.amountOut);
 }
 
+console.log('  -- composed swap paths');
+{
+  // a two-hop trade composed hop by hop: the second hop spends the whole output of the first
+  const trade = (await routesOnly(ALPHA, GAMMA, 1_000_000_000n, true))!;
+  const tx = new Transaction();
+  const out = addSwapPath(sdk.config, { hops: YetiSwapSDK.tradeHops(trade), amountIn: trade.amountIn, minOut: subSlippage(trade.amountOut, 50) }, tx);
+  tx.transferObjects([out], sender);
+  const path = await send(tx);
+  check('a composed two-hop path pays exactly the quote', path.ok && -delta(path, ALPHA) === trade.amountIn && delta(path, GAMMA) === trade.amountOut && delta(path, BETA) === 0n,
+    path.ok ? `in ${-delta(path, ALPHA)} out ${delta(path, GAMMA)} quoted ${trade.amountIn}/${trade.amountOut}` : path.status.slice(0, 180));
+
+  // a coin produced earlier in the transaction (as another venue's swap would hand over) is spent in full
+  const a2b = normalizeStructTag(poolGB.coinTypeA) === normalizeStructTag(BETA);
+  const handed = 700_000_000n;
+  const quote = await sdk.quoteSwap({ pool: poolGB, a2b, byAmountIn: true, amount: handed });
+  const fed = new Transaction();
+  const got = addSwapPath(sdk.config, { hops: [{ pool: poolGB, a2b }], input: fed.add(coinWithBalance({ type: BETA, balance: handed })), amountIn: 0n, minOut: quote.amountOut }, fed);
+  fed.transferObjects([got], sender);
+  const feed = await send(fed);
+  check('a handed-over coin is spent in full', feed.ok && -delta(feed, BETA) === handed && delta(feed, GAMMA) === quote.amountOut,
+    feed.ok ? `in ${-delta(feed, BETA)} out ${delta(feed, GAMMA)} quoted ${quote.amountOut}` : feed.status.slice(0, 180));
+
+  // the last hop's minimum bounds the whole path
+  const again = (await routesOnly(ALPHA, GAMMA, 1_000_000_000n, true))!;
+  const strict = new Transaction();
+  strict.transferObjects([addSwapPath(sdk.config, { hops: YetiSwapSDK.tradeHops(again), amountIn: again.amountIn, minOut: again.amountOut + 1n }, strict)], sender);
+  const refused = await send(strict).catch((e) => ({ ok: false, status: String(e) }));
+  check('a path below its minimum aborts', !refused.ok, refused.status.slice(0, 160));
+}
+
 console.log('  -- position lifecycle');
 {
   const pool = await sdk.getPool(env.POOL1);
@@ -329,6 +359,31 @@ console.log('  -- issuer lock');
   }));
   check('the cap holder creates the pool and burns in one transaction', launched.ok, launched.status.slice(0, 160));
   check('leaving a burned position and no plain one', !!created(launched, '::lp_burn::BurnedPosition') && !(launched.tx.effects?.changedObjects ?? []).some((o) => o.idOperation === 'Created' && matches(launched.tx.objectTypes?.[o.objectId], '::position::Position')));
+
+  const cap = created(mint, '::factory::PoolCreationCap');
+  const held = await sdk.getIssuerHoldings(sender);
+  const gamma = normalizeStructTag(GAMMA);
+  check('the issuer read finds the cap, valid, for its coin', held.caps.some((c) => c.objectId === cap && c.valid && c.coinType === gamma), JSON.stringify(held.caps));
+  check('and the coin it issues, with its cap reserved', held.issued.some((c) => c.coinType === gamma && c.treasuryCapId === env.TREASURY_GAMMA && c.capExists && !c.teamOnly), JSON.stringify(held.issued));
+
+  // with the cap, the issuer creates a plain pool for the locked coin: leftover seed comes back
+  const withCap = await send(buildCreatePoolWithCap(sdk.config, {
+    ...sorted, tickSpacing: 200, sqrtPrice: 1n << 64n, tickLower: -6600, tickUpper: 6600,
+    amountA: 1_000_000_000n, amountB: 3_000_000_000n, fixAmountA: true, poolCreationCap: cap, recipient: sender,
+  }));
+  check('the cap holder creates a plain pool for the locked coin', withCap.ok && !!created(withCap, '::position::Position'), withCap.status.slice(0, 160));
+  check('and keeps the seed the position did not use', withCap.ok && -delta(withCap, sorted.coinTypeB) < 3_000_000_000n, -delta(withCap, sorted.coinTypeB));
+
+  const unlocked = await send(buildSetPoolCreationLock(sdk.config, { coinType: GAMMA, poolCreationCap: cap, lock: false }));
+  check('the issuer unlocks creation', unlocked.ok, unlocked.status.slice(0, 160));
+  // every tier of this pair is taken now, so a plain create is refused for that, and no longer for the lock
+  const plain = buildCreatePool(sdk.config, { ...sorted, tickSpacing: 200, sqrtPrice: 1n << 64n, tickLower: -6600, tickUpper: 6600, amountA: 1_000_000n, amountB: 2_000_000n, fixAmountA: true });
+  plain.setSender(sender);
+  const why = await client.simulateTransaction({ transaction: plain }).then((r) => JSON.stringify((r.FailedTransaction ?? r.Transaction)?.status), (e) => String(e));
+  check('then the lock no longer refuses anyone', !!decodeError(why) && decodeError(why)?.name !== 'EPoolCreationCapRequired', decodeError(why)?.name ?? why.slice(0, 160));
+  const relocked = await send(buildSetPoolCreationLock(sdk.config, { coinType: GAMMA, poolCreationCap: cap, lock: true }));
+  check('and the issuer can lock it again', relocked.ok, relocked.status.slice(0, 160));
+
 }
 
 console.log('  -- decoding chain data, as an indexer would');

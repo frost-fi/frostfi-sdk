@@ -1,12 +1,14 @@
 import type { ClientWithCoreApi } from '@mysten/sui/client';
+import { bcs } from '@mysten/sui/bcs';
 import { Transaction } from '@mysten/sui/transactions';
+import { normalizeStructTag, normalizeSuiAddress } from '@mysten/sui/utils';
 import { YetiSwapApi } from './api.js';
 import { sameCoin } from './coins.js';
 import type { YetiSwapConfig } from './config.js';
 import { addSlippage, getAmountsForLiquidity, getLiquidityForAmount, subSlippage } from './math/liquidity.js';
 import { type PendingRewards, type RouteQuote, type SwapQuote, getPendingRewards, quoteRoute, quoteSwap } from './quote.js';
 import { buildAddLiquidityWithLiquidity, buildClosePosition, buildCollect, buildOpenPositionWithLiquidity, buildRemoveLiquidity } from './tx/liquidity.js';
-import { buildRouteSwap, buildSwap } from './tx/swap.js';
+import { buildRouteSwap, buildSwap, type SwapHop } from './tx/swap.js';
 import type { PoolRef, PoolState } from './types.js';
 
 /** A quote, and the request it answers: `amount` is the input when `byAmountIn`, else the output. */
@@ -36,6 +38,36 @@ function bits(value: unknown): number {
   return Number((value as { bits: number | string }).bits) | 0;
 }
 
+/** A `factory::PoolCreationCap` a wallet holds: it controls who can open pools with one coin. */
+export interface HeldCreationCap {
+  objectId: string;
+  /** The coin it controls. */
+  coinType: string;
+  /** It is still the coin's registered cap. A revoked cap controls nothing. */
+  valid: boolean;
+}
+
+/** A coin whose `TreasuryCap` a wallet holds, so it can reserve the coin's PoolCreationCap. */
+export interface IssuedCoin {
+  coinType: string;
+  treasuryCapId: string;
+  /** The coin's one PoolCreationCap has been reserved already, by any wallet. */
+  capExists: boolean;
+  /** Only the YetiSwap team can reserve the coin's cap now: its cap was revoked. */
+  teamOnly: boolean;
+}
+
+/** `std::type_name::TypeName` as a table key: the type with full-length addresses and no `0x`. */
+function typeNameKey(coinType: string): Uint8Array {
+  return bcs.string().serialize(normalizeStructTag(coinType).replace(/0x/g, '')).toBytes();
+}
+
+/** A `TypeName` read from an object's JSON (`{ name }` or the bare string) as a coin type. */
+function coinTypeOfTypeName(value: unknown): string {
+  const name = typeof value === 'string' ? value : String((value as { name?: string } | null)?.name ?? '');
+  return normalizeStructTag(name.replace(/(^|[<,\s])([0-9a-fA-F]{64})::/g, (_, lead: string, address: string) => `${lead}0x${address}::`));
+}
+
 export class YetiSwapSDK {
   readonly client: ClientWithCoreApi;
   readonly config: YetiSwapConfig;
@@ -52,6 +84,57 @@ export class YetiSwapSDK {
     const api = new YetiSwapApi(apiUrl);
     const config = await api.config();
     return new YetiSwapSDK({ client, config, api });
+  }
+
+  /**
+   * What a wallet holds to manage coins' pool creation: its PoolCreationCaps (each checked against the factory, so a
+   * revoked one shows as not valid) and the coins whose TreasuryCap it holds (with whether their cap is reserved, and
+   * whether only the team can reserve it now). Whether a coin's creation is locked is in `Pools.locked_coins`.
+   */
+  async getIssuerHoldings(owner: string): Promise<{ caps: HeldCreationCap[]; issued: IssuedCoin[] }> {
+    const { object: pools } = await this.client.core.getObject({ objectId: this.config.pools, include: { json: true } });
+    const fields = pools.json as { creation_caps?: { id?: string }; admin_only_caps?: { id?: string } };
+    const capsTable = fields.creation_caps?.id, adminOnly = fields.admin_only_caps?.id;
+    // struct types keep the package that first defined them, which the Pools object's own type names
+    const origin = pools.type.match(/^(0x[0-9a-fA-F]+)::factory::Pools$/)?.[1] ?? this.config.clmmPackage;
+    const [capObjects, treasuries] = await Promise.all([
+      this.listOwned(owner, `${origin}::factory::PoolCreationCap`),
+      this.listOwned(owner, '0x2::coin::TreasuryCap'),
+    ]);
+    const entry = async (table: string | undefined, coinType: string) => {
+      if (!table) return null;
+      try {
+        const { dynamicField } = await this.client.core.getDynamicField({ parentId: table, name: { type: '0x1::type_name::TypeName', bcs: typeNameKey(coinType) } });
+        return dynamicField.value.bcs;
+      } catch (e) {
+        if (e instanceof Error && /not found/i.test(e.message)) return null;
+        throw e;
+      }
+    };
+    const caps = await Promise.all(capObjects.map(async (o): Promise<HeldCreationCap> => {
+      const coinType = coinTypeOfTypeName((o.json as { coin_type?: unknown } | null)?.coin_type);
+      const registered = await entry(capsTable, coinType);
+      return { objectId: o.objectId, coinType, valid: !!registered && normalizeSuiAddress(bcs.Address.parse(registered)) === normalizeSuiAddress(o.objectId) };
+    }));
+    const issued = await Promise.all(treasuries.flatMap((o) => {
+      const m = o.type.match(/^0x0*2::coin::TreasuryCap<(.+)>$/);
+      if (!m) return [];
+      const coinType = normalizeStructTag(m[1]!);
+      return [Promise.all([entry(capsTable, coinType), entry(adminOnly, coinType)])
+        .then(([cap, team]): IssuedCoin => ({ coinType, treasuryCapId: o.objectId, capExists: !!cap, teamOnly: !!team }))];
+    }));
+    return { caps, issued };
+  }
+
+  private async listOwned(owner: string, type: string) {
+    const out = [];
+    let cursor: string | null = null;
+    do {
+      const page: Awaited<ReturnType<typeof this.client.core.listOwnedObjects<{ json: true }>>> = await this.client.core.listOwnedObjects({ owner, type, cursor, limit: 50, include: { json: true } });
+      out.push(...page.objects);
+      cursor = page.hasNextPage ? page.cursor : null;
+    } while (cursor);
+    return out;
   }
 
   /** Reads a pool from the chain. */
@@ -132,6 +215,18 @@ export class YetiSwapSDK {
     if (!this.api) throw new Error('pass pools, or create the SDK with an API');
     const pools = await this.api.pools({ limit: 200, sort: 'tvl' });
     return pools.filter((p) => !p.paused).map((p) => ({ id: p.id, coinTypeA: p.token_a.coin_type, coinTypeB: p.token_b.coin_type }));
+  }
+
+  /**
+   * The pools a quoted exact-in trade trades through, in order, for `addSwapPath`. Composing a FrostFi trade with
+   * another venue's swap in one transaction starts here.
+   */
+  static tradeHops(trade: Trade): SwapHop[] {
+    if (trade.kind === 'direct') return [{ pool: trade.quote.pool, a2b: trade.quote.a2b }];
+    return [
+      { pool: trade.first, a2b: sameCoin(trade.first.coinTypeA, trade.coinIn) },
+      { pool: trade.second, a2b: sameCoin(trade.second.coinTypeA, trade.coinMiddle) },
+    ];
   }
 
   /** Builds a quoted trade with a slippage limit. `byAmountIn` and `amount` come from the trade, and must match it if given. */

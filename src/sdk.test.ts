@@ -8,7 +8,7 @@ import { buildCreatePool, buildCreatePoolAndBurn } from './tx/pool.js';
 import { type Trade, YetiSwapSDK, liquidityLimits } from './sdk.js';
 import { getAmountsForLiquidity } from './math/liquidity.js';
 import { tickToSqrtPrice } from './math/tick.js';
-import { buildRouteSwap, buildSwap } from './tx/swap.js';
+import { addSwapPath, buildRouteSwap, buildSwap } from './tx/swap.js';
 
 const ALPHA = '0xaa::alpha::ALPHA';
 const BETA = '0xaa::beta::BETA';
@@ -66,6 +66,27 @@ describe('swap transactions', () => {
       second: { id: id(8), coinTypeA: second[0], coinTypeB: second[1] },
       coinIn, coinMiddle, coinOut, byAmountIn: true, amount: 1n, amountLimit: 0n, recipient: id(9), partner,
     }));
+
+  it('composes a path from whole-coin hops and returns its output', () => {
+    const tx = new Transaction();
+    const first = { id: id(7), coinTypeA: GAMMA, coinTypeB: BETA }, second = { id: id(8), coinTypeA: ALPHA, coinTypeB: BETA };
+    const out = addSwapPath(config, { hops: [{ pool: first, a2b: true }, { pool: second, a2b: false }], amountIn: 5n, minOut: 3n }, tx);
+    expect(out).toBeDefined();
+    const calls = tx.getData().commands.flatMap(c => (c.MoveCall ? [c.MoveCall] : []));
+    const swaps = calls.filter(c => c.function === 'swap');
+    expect(swaps.map(c => `${c.module}::${c.function}`)).toEqual(['router::swap', 'router::swap']);
+    // each hop's leftover input is the coin it sold: GAMMA, then BETA (the path is GAMMA -> BETA -> ALPHA)
+    expect(calls.filter(c => c.function === 'destroy_zero').map(c => c.typeArguments[0])).toEqual([GAMMA, BETA]);
+    const partnered = new Transaction();
+    addSwapPath(config, { hops: [{ pool: first, a2b: true }], amountIn: 5n, minOut: 3n, partner: id(10) }, partnered);
+    expect(partnered.getData().commands.some(c => c.MoveCall?.module === 'router_with_partner' && c.MoveCall.function === 'swap_with_partner')).toBe(true);
+  });
+
+  it('gives a trade\'s pools in order, with their directions', () => {
+    const first = { id: id(7), coinTypeA: GAMMA, coinTypeB: BETA }, second = { id: id(8), coinTypeA: ALPHA, coinTypeB: BETA };
+    const trade = { kind: 'route', byAmountIn: true, amount: 1n, first, second, coinIn: GAMMA, coinMiddle: BETA, coinOut: ALPHA, quote: {} as never, amountIn: 1n, amountOut: 1n } as const;
+    expect(YetiSwapSDK.tradeHops(trade)).toEqual([{ pool: first, a2b: true }, { pool: second, a2b: false }]);
+  });
 
   it('picks the router shape from how each pool holds its coins', () => {
     expect(route([GAMMA, BETA], [BETA, ALPHA], GAMMA, BETA, ALPHA)).toContain('router::swap_ab_bc');

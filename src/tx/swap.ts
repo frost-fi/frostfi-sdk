@@ -1,4 +1,4 @@
-import { Transaction, coinWithBalance } from '@mysten/sui/transactions';
+import { Transaction, coinWithBalance, type TransactionObjectArgument } from '@mysten/sui/transactions';
 import { normalizeStructTag } from '@mysten/sui/utils';
 import { sameCoin } from '../coins.js';
 import { CLOCK, type YetiSwapConfig } from '../config.js';
@@ -100,3 +100,57 @@ export function buildRouteSwap(config: YetiSwapConfig, params: RouteParams, tx =
   }
   return tx;
 }
+
+/** One pool of a composed swap, and which way it trades. */
+export interface SwapHop {
+  pool: PoolRef;
+  /** True when the hop sells the pool's coin A. */
+  a2b: boolean;
+}
+
+/**
+ * Adds an exact-in swap through one or more pools to `tx` and returns the output coin, for composing with other
+ * steps in the same transaction (another venue's swap, a transfer). Nothing is sent to anyone.
+ *
+ * The first hop spends `input` in full, or `amountIn` taken from the wallet when `input` is not given. Every later hop
+ * spends the whole output of the hop before it, so the path never leaves coins in between. Only the last hop checks
+ * `minOut`; the earlier hops are bounded by it. Each hop's leftover input is zero by construction and is destroyed.
+ */
+export function addSwapPath(
+  config: YetiSwapConfig,
+  params: { hops: SwapHop[]; input?: TransactionObjectArgument; amountIn: bigint; minOut: bigint; partner?: string },
+  tx: Transaction,
+): TransactionObjectArgument {
+  const { hops, partner } = params;
+  if (!hops.length) throw new Error('a swap path needs at least one pool');
+  let coin: TransactionObjectArgument = params.input ?? tx.add(coinIn(hopCoinIn(hops[0]!), params.amountIn));
+  hops.forEach((hop, i) => {
+    const { pool, a2b } = hop;
+    const last = i === hops.length - 1;
+    const zeroOther = tx.moveCall({ target: '0x2::coin::zero', typeArguments: [a2b ? pool.coinTypeB : pool.coinTypeA] });
+    const [coinA, coinB] = tx.moveCall({
+      target: partner ? `${config.integratePackage}::router_with_partner::swap_with_partner` : `${config.integratePackage}::router::swap`,
+      typeArguments: [pool.coinTypeA, pool.coinTypeB],
+      arguments: [
+        tx.object(config.globalConfig),
+        tx.object(pool.id),
+        ...(partner ? [tx.object(partner)] : []),
+        a2b ? coin : zeroOther,
+        a2b ? zeroOther : coin,
+        tx.pure.bool(a2b),
+        tx.pure.bool(true),
+        // the first hop from the wallet spends exactly `amountIn`; every other hop spends its whole input coin
+        tx.pure.u64(i === 0 && !params.input ? params.amountIn : 0n),
+        tx.pure.u128(a2b ? MIN_SQRT_PRICE : MAX_SQRT_PRICE),
+        tx.pure.bool(i > 0 || !!params.input),
+        tx.pure.u64(last ? params.minOut : 0n),
+        tx.object(CLOCK),
+      ],
+    });
+    tx.moveCall({ target: '0x2::coin::destroy_zero', typeArguments: [hopCoinIn(hop)], arguments: [a2b ? coinA! : coinB!] });
+    coin = a2b ? coinB! : coinA!;
+  });
+  return coin;
+}
+
+const hopCoinIn = (hop: SwapHop) => (hop.a2b ? hop.pool.coinTypeA : hop.pool.coinTypeB);
