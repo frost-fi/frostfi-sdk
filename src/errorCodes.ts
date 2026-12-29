@@ -67,6 +67,7 @@ export const ERROR_CODES: Record<string, Record<string, string>> = {
     '913468309285702410': 'EPoolCreatorCapRevoked',
     '913468309285702412': 'EPoolUrlTooLong',
     '923969347438330212': 'ESameCoinTypes',
+    '913468309285702414': 'ESupplyAlreadyMinted',
   },
   lp_burn: {
     '935872340912873402': 'EEmptyPosition',

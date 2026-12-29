@@ -1,7 +1,7 @@
 # @frostfi/react
 
 React hooks and Next.js server helpers for FrostFi, built on TanStack Query. See the
-React guides in the FrostFi docs.
+[React guides](https://frostfi.io/docs/react/setup).
 
 - `@frostfi/react` is for the browser: hooks, the provider and `Hydrate`.
 - `@frostfi/react/server` is for Server Components: `createServerApi` and `prefetch`.

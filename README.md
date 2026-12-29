@@ -7,7 +7,7 @@ import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { FrostFiSDK } from '@frostfi/sdk';
 
 const client = new SuiGrpcClient({ network: 'mainnet', baseUrl: 'https://fullnode.mainnet.sui.io:443' });
-const sdk = await FrostFiSDK.fromApi(client, 'https://api.example.com'); // takes the addresses from /config
+const sdk = await FrostFiSDK.fromApi(client, 'https://api.frostfi.io'); // takes the addresses from /config
 ```
 
 ## Swap
