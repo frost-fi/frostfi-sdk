@@ -5,6 +5,7 @@
   "homepage": "https://frostfi.io/docs",
   "keywords": ["sui", "dex", "amm", "defi", "frostfi"],
   "publishConfig": { "access": "public" },
+  "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
